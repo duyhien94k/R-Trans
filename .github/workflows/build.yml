@@ -56,9 +56,13 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
-      - name: Cài NDK
-        run: sdkmanager "ndk;27.0.12077973" "platforms;android-37" "build-tools;37.0.0"
+      # Runner Ubuntu đã có sẵn Android SDK; không dùng setup-android
+      # (v3 fail trên run #1). Gọi thẳng sdkmanager của runner.
+      - name: Cài NDK + SDK 37
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "ndk;27.0.12077973" "platforms;android-37" "build-tools;37.0.0"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
