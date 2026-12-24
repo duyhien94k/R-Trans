@@ -45,7 +45,7 @@ jobs:
           releaseDraft: true
 
   android:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -55,14 +55,37 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
-      # Runner Ubuntu đã có sẵn Android SDK; không dùng setup-android
-      # (v3 fail trên run #1). Gọi thẳng sdkmanager của runner.
-      - name: Cài NDK + SDK 37
+          java-version: 21
+      # Run #1 fail ở setup-android, run #2 fail ở bước sdkmanager.
+      # Lưu ý: platform Android 17 là "platforms;android-37.0" (minor
+      # version), không có gói "platforms;android-37". Bước này tự chẩn
+      # đoán, không fail cứng: thiếu gì thì Gradle/AGP tự tải tiếp.
+      - name: Chuẩn bị Android SDK + NDK
         run: |
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "ndk;27.0.12077973" "platforms;android-37" "build-tools;37.0.0"
+          set -x
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$ANDROID_HOME ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT SDK_ROOT=$SDK_ROOT"
+          ls "$SDK_ROOT" || echo "::error::Không thấy thư mục SDK $SDK_ROOT"
+          ls "$SDK_ROOT/platforms" "$SDK_ROOT/build-tools" "$SDK_ROOT/ndk" || true
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.0.12077973" \
+              || echo "::warning::sdkmanager cài SDK 37 lỗi, để Gradle tự tải"
+          else
+            echo "::warning::Không thấy sdkmanager tại $SDKMANAGER, để Gradle tự tải SDK"
+          fi
+          ls "$SDK_ROOT/platforms" "$SDK_ROOT/build-tools" "$SDK_ROOT/ndk" || true
+          if [ -d "$SDK_ROOT/ndk/27.0.12077973" ]; then
+            NDK_DIR="$SDK_ROOT/ndk/27.0.12077973"
+          else
+            NDK_DIR="$(ls -d "$SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -1)"
+          fi
+          echo "NDK_DIR=$NDK_DIR"
+          [ -n "$NDK_DIR" ] || echo "::error::Không có NDK nào trong $SDK_ROOT/ndk"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
@@ -83,7 +106,6 @@ jobs:
           fi
       - name: Build APK (debug, chưa ký release)
         env:
-          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
           # Máy Android mới page-size 16K: native lib phải align 16K
           RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
         run: npm run tauri android build -- --debug --apk
@@ -91,3 +113,4 @@ jobs:
         with:
           name: tu-dien-offline-android-apk
           path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
