@@ -417,6 +417,8 @@ pub async fn download_pack(
 
 /// Tạo pack mẫu đa ngôn ngữ (seed) từ JSONL nhúng trong app.
 /// Đây là dữ liệu mẫu để test mọi ngôn ngữ, KHÔNG phải từ điển đầy đủ.
+/// Giữ lại để đóng gói demo/test bằng script; app không còn seed mẫu khi mở.
+#[allow(dead_code)]
 pub fn seed_sample_pack(data_dir: &Path, jsonl: &str) -> Result<(), String> {
     let tmp_dir = data_dir.join("tmp-seed");
     let _ = fs::remove_dir_all(&tmp_dir);

@@ -699,8 +699,8 @@ function MainApp() {
             <h2 className="font-bold">Danh mục từ điển offline</h2>
             <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
               Mỗi ngôn ngữ là một gói tải riêng về máy (tra hai chiều với tiếng Việt),
-              không cần tải hết. Gói mẫu đi kèm chỉ có ít mục để test; gói đầy đủ tải
-              từ manifest bên dưới khi nguồn dữ liệu sẵn sàng.
+              không cần tải hết. App không đóng gói sẵn dữ liệu để nhẹ máy;
+              cần ngôn ngữ nào thì tải gói đó từ manifest bên dưới.
             </p>
             <ul className="mt-2 divide-y divide-stone-100 dark:divide-stone-800">
               {LANGUAGE_OPTIONS.filter((o) => o.code !== "all").map((option) => {

@@ -62,7 +62,7 @@ export default function TranslateTab({
   const [busy, setBusy] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [config, setConfig] = useState<TranslateConfig | null>(null);
-  const [provider, setProvider] = useState<TranslateProvider>("auto");
+  const [provider, setProvider] = useState<TranslateProvider>("google");
   const [baseUrl, setBaseUrl] = useState("");
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");

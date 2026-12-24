@@ -61,7 +61,7 @@ export const isTauri =
 
 /** URL manifest mặc định — placeholder, đổi trong màn Gói dữ liệu khi có server/GitHub Releases thật. */
 export const DEFAULT_MANIFEST_URL =
-  "https://github.com/duyhien94k/Tu-Dien-Offline/releases/latest/download/manifest.json";
+  "https://github.com/duyhien94k/R-Trans/releases/latest/download/manifest.json";
 
 // ---------- Fallback preview trình duyệt (dữ liệu mẫu trong bộ nhớ) ----------
 interface SampleEntry {
@@ -321,7 +321,7 @@ async function previewTranslate(
 ): Promise<TranslateResult> {
   const sourceLang = source === "auto" ? detectLanguage(text) : source;
   const config = lsGet<TranslateConfig>("td-translate-config", {
-    provider: "auto",
+    provider: "google",
     baseUrl: "https://api.openai.com/v1",
     model: "gpt-4o-mini",
     hasApiKey: false,
@@ -372,7 +372,7 @@ export const translateApi = {
   async getConfig(): Promise<TranslateConfig> {
     if (!isTauri)
       return lsGet("td-translate-config", {
-        provider: "auto",
+        provider: "google",
         baseUrl: "https://api.openai.com/v1",
         model: "gpt-4o-mini",
         hasApiKey: false,

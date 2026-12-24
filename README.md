@@ -242,3 +242,19 @@ Phân tích tham khảo: `~/workspace/research/foxtran-feature-analysis.md`
 
 Chưa chốt giấy phép mã nguồn (chưa có file `LICENSE`). Dữ liệu từ điển từng gói
 theo giấy phép của nguồn tương ứng — xem `DATA_SOURCES.md`.
+
+## Kiến trúc nhẹ: tách dữ liệu, tải theo nhu cầu
+
+- APK/bản cài **không đóng gói dữ liệu từ điển**. Cần ngôn ngữ nào thì vào
+  tab **Gói dữ liệu** tải pack của ngôn ngữ đó về máy (mỗi cặp ngôn ngữ một
+  pack SQLite riêng, kiểm tra SHA-256 trước khi cài, xoá được khi không dùng).
+- Nguồn pack: **GitHub Releases của repo R-Trans** — app đọc `manifest.json`
+  tại `https://github.com/duyhien94k/R-Trans/releases/latest/download/manifest.json`
+  (đổi được trong tab Gói dữ liệu). Khung manifest mẫu ở
+  `data/manifest.example.json`; pack thật phát hành kèm SHA-256 thật, không
+  dùng số giả.
+- Chưa tải pack nào app vẫn mở bình thường: tab Tra từ hiện hướng dẫn tải
+  gói; tab Dịch vẫn dùng được ngay.
+- **Mặc định dịch bằng Google Dịch (online)** khi mở app. Muốn dịch offline
+  thì tải pack rồi chọn chế độ Tự động/Chỉ offline trong cài đặt tab Dịch;
+  kết quả luôn ghi nhãn Offline/Online + nhà cung cấp.

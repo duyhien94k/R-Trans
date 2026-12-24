@@ -21,7 +21,6 @@ use tauri::{Manager, State};
 /// Dữ liệu mẫu nhúng sẵn đa ngôn ngữ (Anh-Anh, Anh-Mỹ, Trung, Nhật, Hàn —
 /// hai chiều với tiếng Việt) để test ngay lần đầu mở app.
 /// KHÔNG phải từ điển đầy đủ — dữ liệu thật sẽ đến qua data pack.
-const SAMPLE_JSONL: &str = include_str!("../../data/sample-multilingual.jsonl");
 
 pub struct AppState {
     data_dir: PathBuf,
@@ -478,26 +477,9 @@ fn run_inner() {
                 conn
             });
 
-            // Lần đầu mở app: cài pack mẫu đa ngôn ngữ để test ngay.
-            // Bản cũ có pack mẫu Anh–Việt (sample-en-vi) thì thay bằng bản
-            // đa ngôn ngữ. Xoá pack mẫu rồi thì không tự cài lại
-            // (cờ seeded_sample_v3 trong user.db).
-            if user::get_setting(&user_db, "seeded_sample_v3").is_none() {
-                let installed = packs::list_installed(&data_dir);
-                let has_old_sample = installed.iter().any(|p| p.id == "sample-en-vi");
-                let has_sample = installed.iter().any(|p| p.id == "sample-multilingual");
-                if installed.is_empty() || has_old_sample || has_sample {
-                    match packs::seed_sample_pack(&data_dir, SAMPLE_JSONL) {
-                        Ok(()) => {
-                            if has_old_sample {
-                                let _ = packs::delete_pack(&data_dir, "sample-en-vi");
-                            }
-                        }
-                        Err(e) => eprintln!("Không cài được pack mẫu: {e}"),
-                    }
-                }
-                let _ = user::set_setting(&user_db, "seeded_sample_v3", "1");
-            }
+            // App nhẹ: không đóng gói dữ liệu từ điển trong APK.
+            // Người dùng tải pack từng ngôn ngữ ở tab Gói dữ liệu
+            // (manifest trên GitHub Releases của R-Trans) khi cần.
 
             app.manage(AppState {
                 data_dir,

@@ -26,3 +26,13 @@ với tiếng Việt**. Tổng cộng 10 gói:
 - Alias tra cứu: pinyin không dấu (Trung), kana + romaji (Nhật),
   romanization (Hàn), giản/phồn thể, chính tả Anh-Anh/Anh-Mỹ.
 - Kiến trúc lai offline-first: gói dữ liệu local phục vụ tra cứu/dịch cơ bản; tính năng online (AI ngữ cảnh, dịch trang/trực tiếp, TTS/STT cloud, lồng tiếng) dùng dịch vụ online khi người dùng bật, ghi rõ nguồn offline/online.
+
+## Phát hành pack (tách khỏi app)
+
+Dữ liệu không đóng gói trong APK. Mỗi pack đóng bằng `scripts/build_pack.py`
+thành file zip (SQLite + manifest con) rồi đính kèm một GitHub Release của
+repo **R-Trans** cùng file `manifest.json` tổng (danh sách pack + URL tải +
+SHA-256 thật của từng file). App mặc định đọc manifest từ Release mới nhất;
+người dùng chỉ tải pack ngôn ngữ mình cần. File `data/sample-multilingual.jsonl`
+chỉ còn là dữ liệu mẫu trong repo để test pipeline đóng pack, không nằm
+trong bản cài.
