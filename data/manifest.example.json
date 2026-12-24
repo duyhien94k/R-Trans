@@ -1,0 +1,104 @@
+{
+  "packs": [
+    {
+      "id": "en-gb-vi",
+      "name": "Anh-Anh → Việt",
+      "langPair": "en-GB-vi",
+      "version": "1.0.0",
+      "entryCount": 0,
+      "sizeBytes": 0,
+      "url": "https://github.com/duyhien94k/Tu-Dien-Offline/releases/download/data-v1.0.0/en-gb-vi-1.0.0.zip",
+      "sha256": "THAY_BANG_SHA256_CUA_FILE_ZIP_TAI_VE"
+    },
+    {
+      "id": "vi-en-gb",
+      "name": "Việt → Anh-Anh",
+      "langPair": "vi-en-GB",
+      "version": "1.0.0",
+      "entryCount": 0,
+      "sizeBytes": 0,
+      "url": "https://github.com/duyhien94k/Tu-Dien-Offline/releases/download/data-v1.0.0/vi-en-gb-1.0.0.zip",
+      "sha256": "THAY_BANG_SHA256_CUA_FILE_ZIP_TAI_VE"
+    },
+    {
+      "id": "en-us-vi",
+      "name": "Anh-Mỹ → Việt",
+      "langPair": "en-US-vi",
+      "version": "1.0.0",
+      "entryCount": 0,
+      "sizeBytes": 0,
+      "url": "https://github.com/duyhien94k/Tu-Dien-Offline/releases/download/data-v1.0.0/en-us-vi-1.0.0.zip",
+      "sha256": "THAY_BANG_SHA256_CUA_FILE_ZIP_TAI_VE"
+    },
+    {
+      "id": "vi-en-us",
+      "name": "Việt → Anh-Mỹ",
+      "langPair": "vi-en-US",
+      "version": "1.0.0",
+      "entryCount": 0,
+      "sizeBytes": 0,
+      "url": "https://github.com/duyhien94k/Tu-Dien-Offline/releases/download/data-v1.0.0/vi-en-us-1.0.0.zip",
+      "sha256": "THAY_BANG_SHA256_CUA_FILE_ZIP_TAI_VE"
+    },
+    {
+      "id": "zh-vi",
+      "name": "Trung → Việt",
+      "langPair": "zh-vi",
+      "version": "1.0.0",
+      "entryCount": 0,
+      "sizeBytes": 0,
+      "url": "https://github.com/duyhien94k/Tu-Dien-Offline/releases/download/data-v1.0.0/zh-vi-1.0.0.zip",
+      "sha256": "THAY_BANG_SHA256_CUA_FILE_ZIP_TAI_VE"
+    },
+    {
+      "id": "vi-zh",
+      "name": "Việt → Trung",
+      "langPair": "vi-zh",
+      "version": "1.0.0",
+      "entryCount": 0,
+      "sizeBytes": 0,
+      "url": "https://github.com/duyhien94k/Tu-Dien-Offline/releases/download/data-v1.0.0/vi-zh-1.0.0.zip",
+      "sha256": "THAY_BANG_SHA256_CUA_FILE_ZIP_TAI_VE"
+    },
+    {
+      "id": "ja-vi",
+      "name": "Nhật → Việt",
+      "langPair": "ja-vi",
+      "version": "1.0.0",
+      "entryCount": 0,
+      "sizeBytes": 0,
+      "url": "https://github.com/duyhien94k/Tu-Dien-Offline/releases/download/data-v1.0.0/ja-vi-1.0.0.zip",
+      "sha256": "THAY_BANG_SHA256_CUA_FILE_ZIP_TAI_VE"
+    },
+    {
+      "id": "vi-ja",
+      "name": "Việt → Nhật",
+      "langPair": "vi-ja",
+      "version": "1.0.0",
+      "entryCount": 0,
+      "sizeBytes": 0,
+      "url": "https://github.com/duyhien94k/Tu-Dien-Offline/releases/download/data-v1.0.0/vi-ja-1.0.0.zip",
+      "sha256": "THAY_BANG_SHA256_CUA_FILE_ZIP_TAI_VE"
+    },
+    {
+      "id": "ko-vi",
+      "name": "Hàn → Việt",
+      "langPair": "ko-vi",
+      "version": "1.0.0",
+      "entryCount": 0,
+      "sizeBytes": 0,
+      "url": "https://github.com/duyhien94k/Tu-Dien-Offline/releases/download/data-v1.0.0/ko-vi-1.0.0.zip",
+      "sha256": "THAY_BANG_SHA256_CUA_FILE_ZIP_TAI_VE"
+    },
+    {
+      "id": "vi-ko",
+      "name": "Việt → Hàn",
+      "langPair": "vi-ko",
+      "version": "1.0.0",
+      "entryCount": 0,
+      "sizeBytes": 0,
+      "url": "https://github.com/duyhien94k/Tu-Dien-Offline/releases/download/data-v1.0.0/vi-ko-1.0.0.zip",
+      "sha256": "THAY_BANG_SHA256_CUA_FILE_ZIP_TAI_VE"
+    }
+  ]
+}

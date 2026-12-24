@@ -1,0 +1,127 @@
+{"headword": "dictionary", "phonetic": "/ˈdɪkʃəneri/", "pos": "danh từ", "meanings": ["từ điển"], "examples": ["I look up new words in a dictionary. — Tôi tra từ mới trong từ điển."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "từ điển", "phonetic": "", "pos": "danh từ", "meanings": ["dictionary"], "examples": ["Tra từ điển để biết nghĩa của từ. — Look up the dictionary for the meaning."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "hello", "phonetic": "/həˈloʊ/", "pos": "thán từ", "meanings": ["xin chào", "chào"], "examples": ["Hello, how are you? — Xin chào, bạn khỏe không?"], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "xin chào", "phonetic": "", "pos": "thán từ", "meanings": ["hello"], "examples": ["Xin chào, rất vui được gặp bạn."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "thank you", "phonetic": "/θæŋk juː/", "pos": "cụm từ", "meanings": ["cảm ơn bạn"], "examples": ["Thank you very much. — Cảm ơn bạn rất nhiều."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "cảm ơn", "phonetic": "", "pos": "động từ", "meanings": ["to thank; thank you"], "examples": ["Cảm ơn bạn đã giúp đỡ."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "water", "phonetic": "/ˈwɔːtər/", "pos": "danh từ", "meanings": ["nước"], "examples": ["Drink more water. — Hãy uống nhiều nước hơn."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "nước", "phonetic": "", "pos": "danh từ", "meanings": ["water; country (in some compounds)"], "examples": ["Một ly nước lọc, cảm ơn."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "computer", "phonetic": "/kəmˈpjuːtər/", "pos": "danh từ", "meanings": ["máy tính"], "examples": ["This computer is fast. — Máy tính này chạy nhanh."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "máy tính", "phonetic": "", "pos": "danh từ", "meanings": ["computer"], "examples": ["Máy tính của tôi bị chậm."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "phone", "phonetic": "/foʊn/", "pos": "danh từ", "meanings": ["điện thoại"], "examples": ["My phone is charging. — Điện thoại của tôi đang sạc."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "điện thoại", "phonetic": "", "pos": "danh từ", "meanings": ["phone; telephone"], "examples": ["Số điện thoại của bạn là gì?"], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "book", "phonetic": "/bʊk/", "pos": "danh từ", "meanings": ["sách", "cuốn sách"], "examples": ["This book is interesting. — Cuốn sách này rất hay."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "sách", "phonetic": "", "pos": "danh từ", "meanings": ["book"], "examples": ["Tôi thích đọc sách buổi tối."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "learn", "phonetic": "/lɜːrn/", "pos": "động từ", "meanings": ["học", "tìm hiểu"], "examples": ["I learn English every day. — Tôi học tiếng Anh mỗi ngày."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "học", "phonetic": "", "pos": "động từ", "meanings": ["to learn; to study"], "examples": ["Học ngoại ngữ cần kiên trì."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "language", "phonetic": "/ˈlæŋɡwɪdʒ/", "pos": "danh từ", "meanings": ["ngôn ngữ", "tiếng"], "examples": ["Vietnamese is a tonal language. — Tiếng Việt là ngôn ngữ có thanh điệu."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "ngôn ngữ", "phonetic": "", "pos": "danh từ", "meanings": ["language"], "examples": ["Ngôn ngữ mẹ đẻ của tôi là tiếng Việt."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "offline", "phonetic": "/ˌɔːfˈlaɪn/", "pos": "tính từ", "meanings": ["ngoại tuyến", "không cần mạng"], "examples": ["The app works offline. — Ứng dụng chạy được khi không có mạng."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "ngoại tuyến", "phonetic": "", "pos": "tính từ", "meanings": ["offline"], "examples": ["Tra cứu ngoại tuyến rất tiện khi đi công trình."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "search", "phonetic": "/sɜːrtʃ/", "pos": "động từ", "meanings": ["tìm kiếm", "tra cứu"], "examples": ["Search for a word. — Tra cứu một từ."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "tra cứu", "phonetic": "", "pos": "động từ", "meanings": ["to look up; to search"], "examples": ["Tra cứu mã lỗi máy lạnh."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "air conditioner", "phonetic": "/er kənˈdɪʃənər/", "pos": "danh từ", "meanings": ["máy lạnh", "điều hòa"], "examples": ["The air conditioner is not cooling. — Máy lạnh không lạnh."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "máy lạnh", "phonetic": "", "pos": "danh từ", "meanings": ["air conditioner"], "examples": ["Máy lạnh cần vệ sinh định kỳ."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "electricity", "phonetic": "/ɪˌlekˈtrɪsəti/", "pos": "danh từ", "meanings": ["điện", "điện năng"], "examples": ["The electricity went out. — Mất điện rồi."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "điện", "phonetic": "", "pos": "danh từ", "meanings": ["electricity; electric"], "examples": ["Cẩn thận khi sửa điện."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "tool", "phonetic": "/tuːl/", "pos": "danh từ", "meanings": ["dụng cụ", "công cụ"], "examples": ["Bring your tools. — Mang theo dụng cụ của bạn."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "dụng cụ", "phonetic": "", "pos": "danh từ", "meanings": ["tool; instrument"], "examples": ["Dụng cụ đo điện áp."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "repair", "phonetic": "/rɪˈper/", "pos": "động từ", "meanings": ["sửa chữa", "sửa"], "examples": ["He can repair the fridge. — Anh ấy sửa được tủ lạnh."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "sửa chữa", "phonetic": "", "pos": "động từ", "meanings": ["to repair; to fix"], "examples": ["Sửa chữa máy giặt tại nhà."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "customer", "phonetic": "/ˈkʌstəmər/", "pos": "danh từ", "meanings": ["khách hàng"], "examples": ["The customer is waiting. — Khách hàng đang chờ."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "khách hàng", "phonetic": "", "pos": "danh từ", "meanings": ["customer; client"], "examples": ["Chăm sóc khách hàng tốt."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "price", "phonetic": "/praɪs/", "pos": "danh từ", "meanings": ["giá", "giá cả"], "examples": ["What is the price? — Giá bao nhiêu?"], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "giá", "phonetic": "", "pos": "danh từ", "meanings": ["price; value"], "examples": ["Báo giá trước khi làm."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "warranty", "phonetic": "/ˈwɔːrənti/", "pos": "danh từ", "meanings": ["bảo hành"], "examples": ["One-year warranty. — Bảo hành một năm."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "bảo hành", "phonetic": "", "pos": "danh từ", "meanings": ["warranty"], "examples": ["Phiếu bảo hành còn hạn."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "good", "phonetic": "/ɡʊd/", "pos": "tính từ", "meanings": ["tốt", "ngon", "giỏi"], "examples": ["Good job! — Làm tốt lắm!"], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "tốt", "phonetic": "", "pos": "tính từ", "meanings": ["good; well"], "examples": ["Máy chạy tốt rồi."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "fast", "phonetic": "/fæst/", "pos": "tính từ", "meanings": ["nhanh"], "examples": ["A fast connection. — Kết nối nhanh."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "nhanh", "phonetic": "", "pos": "tính từ", "meanings": ["fast; quick"], "examples": ["Làm nhanh nhưng cẩn thận."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "home", "phonetic": "/hoʊm/", "pos": "danh từ", "meanings": ["nhà", "gia đình"], "examples": ["Welcome home. — Chào mừng về nhà."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "nhà", "phonetic": "", "pos": "danh từ", "meanings": ["home; house"], "examples": ["Nhà tôi ở gần đây."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "morning", "phonetic": "/ˈmɔːrnɪŋ/", "pos": "danh từ", "meanings": ["buổi sáng"], "examples": ["Good morning! — Chào buổi sáng!"], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "buổi sáng", "phonetic": "", "pos": "danh từ", "meanings": ["morning"], "examples": ["Buổi sáng trời mát."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "example", "phonetic": "/ɪɡˈzæmpəl/", "pos": "danh từ", "meanings": ["ví dụ"], "examples": ["For example... — Ví dụ như..."], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "ví dụ", "phonetic": "", "pos": "danh từ", "meanings": ["example"], "examples": ["Cho tôi một ví dụ."], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "meaning", "phonetic": "/ˈmiːnɪŋ/", "pos": "danh từ", "meanings": ["nghĩa", "ý nghĩa"], "examples": ["What is the meaning of this word? — Từ này nghĩa là gì?"], "lang_pair": "en-US-vi", "aliases": []}
+{"headword": "ý nghĩa", "phonetic": "", "pos": "danh từ", "meanings": ["meaning; significance"], "examples": ["Ý nghĩa của từ này là gì?"], "lang_pair": "vi-en-US", "aliases": []}
+{"headword": "colour", "phonetic": "/ˈkʌlə/", "pos": "danh từ", "meanings": ["màu sắc"], "examples": ["What colour is it? — Nó màu gì?"], "aliases": ["color"], "lang_pair": "en-GB-vi"}
+{"headword": "organise", "phonetic": "/ˈɔːɡənaɪz/", "pos": "động từ", "meanings": ["tổ chức", "sắp xếp"], "examples": ["Organise your tools. — Sắp xếp dụng cụ của bạn đi."], "aliases": ["organize"], "lang_pair": "en-GB-vi"}
+{"headword": "centre", "phonetic": "/ˈsentə/", "pos": "danh từ", "meanings": ["trung tâm"], "examples": ["The city centre. — Trung tâm thành phố."], "aliases": ["center"], "lang_pair": "en-GB-vi"}
+{"headword": "favourite", "phonetic": "/ˈfeɪvərɪt/", "pos": "tính từ", "meanings": ["yêu thích"], "examples": ["My favourite book. — Cuốn sách yêu thích của tôi."], "aliases": ["favorite"], "lang_pair": "en-GB-vi"}
+{"headword": "flat", "phonetic": "/flæt/", "pos": "danh từ", "meanings": ["căn hộ"], "examples": ["She lives in a flat. — Cô ấy sống trong một căn hộ."], "aliases": ["apartment"], "lang_pair": "en-GB-vi"}
+{"headword": "lorry", "phonetic": "/ˈlɒri/", "pos": "danh từ", "meanings": ["xe tải"], "examples": ["A lorry delivered the fridge. — Một chiếc xe tải chở tủ lạnh tới."], "aliases": ["truck"], "lang_pair": "en-GB-vi"}
+{"headword": "holiday", "phonetic": "/ˈhɒlədeɪ/", "pos": "danh từ", "meanings": ["kỳ nghỉ"], "examples": ["We are on holiday. — Chúng tôi đang đi nghỉ."], "aliases": ["vacation"], "lang_pair": "en-GB-vi"}
+{"headword": "programme", "phonetic": "/ˈprəʊɡræm/", "pos": "danh từ", "meanings": ["chương trình (truyền hình, sự kiện)"], "examples": ["A TV programme. — Một chương trình truyền hình."], "aliases": ["program"], "lang_pair": "en-GB-vi"}
+{"headword": "realise", "phonetic": "/ˈrɪəlaɪz/", "pos": "động từ", "meanings": ["nhận ra"], "examples": ["I realise the problem now. — Giờ tôi nhận ra vấn đề rồi."], "aliases": ["realize"], "lang_pair": "en-GB-vi"}
+{"headword": "màu sắc", "phonetic": "", "pos": "danh từ", "meanings": ["colour"], "examples": ["Màu sắc này đẹp. — This colour is beautiful."], "aliases": [], "lang_pair": "vi-en-GB"}
+{"headword": "trung tâm", "phonetic": "", "pos": "danh từ", "meanings": ["centre"], "examples": ["Trung tâm thành phố. — The city centre."], "aliases": [], "lang_pair": "vi-en-GB"}
+{"headword": "kỳ nghỉ", "phonetic": "", "pos": "danh từ", "meanings": ["holiday"], "examples": ["Kỳ nghỉ hè. — The summer holiday."], "aliases": [], "lang_pair": "vi-en-GB"}
+{"headword": "căn hộ", "phonetic": "", "pos": "danh từ", "meanings": ["flat"], "examples": ["Căn hộ hai phòng ngủ. — A two-bedroom flat."], "aliases": [], "lang_pair": "vi-en-GB"}
+{"headword": "你好", "phonetic": "nǐ hǎo", "pos": "cụm từ", "meanings": ["xin chào"], "examples": ["你好，你好吗？— Xin chào, bạn khỏe không?"], "aliases": ["ni hao", "nihao"], "lang_pair": "zh-vi"}
+{"headword": "谢谢", "phonetic": "xièxie", "pos": "động từ", "meanings": ["cảm ơn"], "examples": ["谢谢你的帮助。— Cảm ơn bạn đã giúp đỡ."], "aliases": ["謝謝", "xie xie", "xiexie"], "lang_pair": "zh-vi"}
+{"headword": "词典", "phonetic": "cídiǎn", "pos": "danh từ", "meanings": ["từ điển"], "examples": ["我查词典。— Tôi tra từ điển."], "aliases": ["詞典", "ci dian", "cidian"], "lang_pair": "zh-vi"}
+{"headword": "水", "phonetic": "shuǐ", "pos": "danh từ", "meanings": ["nước"], "examples": ["一杯水。— Một ly nước."], "aliases": ["shui"], "lang_pair": "zh-vi"}
+{"headword": "电脑", "phonetic": "diànnǎo", "pos": "danh từ", "meanings": ["máy tính"], "examples": ["这台电脑很快。— Máy tính này chạy nhanh."], "aliases": ["電腦", "dian nao", "diannao"], "lang_pair": "zh-vi"}
+{"headword": "手机", "phonetic": "shǒujī", "pos": "danh từ", "meanings": ["điện thoại di động"], "examples": ["我的手机在充电。— Điện thoại của tôi đang sạc."], "aliases": ["手機", "shou ji", "shouji"], "lang_pair": "zh-vi"}
+{"headword": "书", "phonetic": "shū", "pos": "danh từ", "meanings": ["sách"], "examples": ["这本书很有趣。— Cuốn sách này rất hay."], "aliases": ["書", "shu"], "lang_pair": "zh-vi"}
+{"headword": "学习", "phonetic": "xuéxí", "pos": "động từ", "meanings": ["học", "học tập"], "examples": ["我学习中文。— Tôi học tiếng Trung."], "aliases": ["學習", "xue xi", "xuexi"], "lang_pair": "zh-vi"}
+{"headword": "语言", "phonetic": "yǔyán", "pos": "danh từ", "meanings": ["ngôn ngữ"], "examples": ["越南语是一种语言。— Tiếng Việt là một ngôn ngữ."], "aliases": ["語言", "yu yan", "yuyan"], "lang_pair": "zh-vi"}
+{"headword": "家", "phonetic": "jiā", "pos": "danh từ", "meanings": ["nhà", "gia đình"], "examples": ["欢迎回家。— Chào mừng về nhà."], "aliases": ["jia"], "lang_pair": "zh-vi"}
+{"headword": "中国", "phonetic": "Zhōngguó", "pos": "danh từ", "meanings": ["Trung Quốc"], "examples": ["他来自中国。— Anh ấy đến từ Trung Quốc."], "aliases": ["中國", "zhong guo", "zhongguo"], "lang_pair": "zh-vi"}
+{"headword": "xin chào", "phonetic": "", "pos": "thán từ", "meanings": ["你好 (nǐ hǎo)"], "examples": ["Xin chào! — 你好！"], "aliases": [], "lang_pair": "vi-zh"}
+{"headword": "cảm ơn", "phonetic": "", "pos": "động từ", "meanings": ["谢谢 (xièxie)"], "examples": ["Cảm ơn bạn. — 谢谢你。"], "aliases": [], "lang_pair": "vi-zh"}
+{"headword": "từ điển", "phonetic": "", "pos": "danh từ", "meanings": ["词典 (cídiǎn)"], "examples": ["Tra từ điển. — 查词典。"], "aliases": [], "lang_pair": "vi-zh"}
+{"headword": "nước", "phonetic": "", "pos": "danh từ", "meanings": ["水 (shuǐ)"], "examples": ["Một ly nước. — 一杯水。"], "aliases": [], "lang_pair": "vi-zh"}
+{"headword": "máy tính", "phonetic": "", "pos": "danh từ", "meanings": ["电脑 (diànnǎo)"], "examples": ["Máy tính của tôi. — 我的电脑。"], "aliases": [], "lang_pair": "vi-zh"}
+{"headword": "điện thoại", "phonetic": "", "pos": "danh từ", "meanings": ["手机 (shǒujī)"], "examples": ["Điện thoại đang sạc. — 手机在充电。"], "aliases": [], "lang_pair": "vi-zh"}
+{"headword": "sách", "phonetic": "", "pos": "danh từ", "meanings": ["书 (shū)"], "examples": ["Tôi đọc sách. — 我看书。"], "aliases": [], "lang_pair": "vi-zh"}
+{"headword": "nhà", "phonetic": "", "pos": "danh từ", "meanings": ["家 (jiā)"], "examples": ["Nhà tôi. — 我的家。"], "aliases": [], "lang_pair": "vi-zh"}
+{"headword": "こんにちは", "phonetic": "konnichiwa", "pos": "thán từ", "meanings": ["xin chào (ban ngày)"], "examples": ["こんにちは、お元気ですか。— Xin chào, bạn khỏe không?"], "aliases": ["konnichiwa"], "lang_pair": "ja-vi"}
+{"headword": "ありがとう", "phonetic": "arigatō", "pos": "thán từ", "meanings": ["cảm ơn"], "examples": ["ありがとうございます。— Xin cảm ơn (lịch sự)."], "aliases": ["arigatou", "arigato"], "lang_pair": "ja-vi"}
+{"headword": "辞書", "phonetic": "じしょ (jisho)", "pos": "danh từ", "meanings": ["từ điển"], "examples": ["辞書で調べます。— Tôi tra trong từ điển."], "aliases": ["じしょ", "jisho"], "lang_pair": "ja-vi"}
+{"headword": "水", "phonetic": "みず (mizu)", "pos": "danh từ", "meanings": ["nước"], "examples": ["水をください。— Cho tôi nước."], "aliases": ["みず", "mizu"], "lang_pair": "ja-vi"}
+{"headword": "コンピューター", "phonetic": "konpyūtā", "pos": "danh từ", "meanings": ["máy tính"], "examples": ["このコンピューターは速いです。— Máy tính này chạy nhanh."], "aliases": ["konpyuta", "computer"], "lang_pair": "ja-vi"}
+{"headword": "電話", "phonetic": "でんわ (denwa)", "pos": "danh từ", "meanings": ["điện thoại"], "examples": ["電話が充電中です。— Điện thoại đang sạc."], "aliases": ["でんわ", "denwa"], "lang_pair": "ja-vi"}
+{"headword": "本", "phonetic": "ほん (hon)", "pos": "danh từ", "meanings": ["sách"], "examples": ["この本は面白いです。— Cuốn sách này rất hay."], "aliases": ["ほん", "hon"], "lang_pair": "ja-vi"}
+{"headword": "学ぶ", "phonetic": "まなぶ (manabu)", "pos": "động từ", "meanings": ["học"], "examples": ["日本語を学びます。— Tôi học tiếng Nhật."], "aliases": ["まなぶ", "manabu"], "lang_pair": "ja-vi"}
+{"headword": "言語", "phonetic": "げんご (gengo)", "pos": "danh từ", "meanings": ["ngôn ngữ"], "examples": ["ベトナム語は言語です。— Tiếng Việt là một ngôn ngữ."], "aliases": ["げんご", "gengo"], "lang_pair": "ja-vi"}
+{"headword": "家", "phonetic": "いえ (ie)", "pos": "danh từ", "meanings": ["nhà"], "examples": ["家に帰ります。— Tôi về nhà."], "aliases": ["いえ", "ie", "うち", "uchi"], "lang_pair": "ja-vi"}
+{"headword": "xin chào", "phonetic": "", "pos": "thán từ", "meanings": ["こんにちは (konnichiwa)"], "examples": ["Xin chào! — こんにちは！"], "aliases": [], "lang_pair": "vi-ja"}
+{"headword": "cảm ơn", "phonetic": "", "pos": "động từ", "meanings": ["ありがとう (arigatō)"], "examples": ["Cảm ơn bạn. — ありがとう。"], "aliases": [], "lang_pair": "vi-ja"}
+{"headword": "từ điển", "phonetic": "", "pos": "danh từ", "meanings": ["辞書 (jisho)"], "examples": ["Tra từ điển. — 辞書で調べる。"], "aliases": [], "lang_pair": "vi-ja"}
+{"headword": "nước", "phonetic": "", "pos": "danh từ", "meanings": ["水 (mizu)"], "examples": ["Một ly nước. — 水一杯。"], "aliases": [], "lang_pair": "vi-ja"}
+{"headword": "máy tính", "phonetic": "", "pos": "danh từ", "meanings": ["コンピューター (konpyūtā)"], "examples": ["Máy tính của tôi. — 私のコンピューター。"], "aliases": [], "lang_pair": "vi-ja"}
+{"headword": "điện thoại", "phonetic": "", "pos": "danh từ", "meanings": ["電話 (denwa)"], "examples": ["Điện thoại đang sạc. — 電話が充電中です。"], "aliases": [], "lang_pair": "vi-ja"}
+{"headword": "sách", "phonetic": "", "pos": "danh từ", "meanings": ["本 (hon)"], "examples": ["Tôi đọc sách. — 本を読みます。"], "aliases": [], "lang_pair": "vi-ja"}
+{"headword": "nhà", "phonetic": "", "pos": "danh từ", "meanings": ["家 (ie)"], "examples": ["Nhà tôi. — 私の家。"], "aliases": [], "lang_pair": "vi-ja"}
+{"headword": "안녕하세요", "phonetic": "annyeonghaseyo", "pos": "cụm từ", "meanings": ["xin chào (lịch sự)"], "examples": ["안녕하세요, 잘 지내세요? — Xin chào, bạn khỏe không?"], "aliases": ["annyeonghaseyo"], "lang_pair": "ko-vi"}
+{"headword": "감사합니다", "phonetic": "gamsahamnida", "pos": "cụm từ", "meanings": ["cảm ơn (lịch sự)"], "examples": ["도와주셔서 감사합니다. — Cảm ơn bạn đã giúp đỡ."], "aliases": ["gamsahamnida"], "lang_pair": "ko-vi"}
+{"headword": "사전", "phonetic": "sajeon", "pos": "danh từ", "meanings": ["từ điển"], "examples": ["사전에서 찾습니다. — Tôi tra trong từ điển."], "aliases": ["sajeon"], "lang_pair": "ko-vi"}
+{"headword": "물", "phonetic": "mul", "pos": "danh từ", "meanings": ["nước"], "examples": ["물 한 잔 주세요. — Cho tôi một ly nước."], "aliases": ["mul"], "lang_pair": "ko-vi"}
+{"headword": "컴퓨터", "phonetic": "keompyuteo", "pos": "danh từ", "meanings": ["máy tính"], "examples": ["이 컴퓨터는 빠릅니다. — Máy tính này chạy nhanh."], "aliases": ["keompyuteo", "computer"], "lang_pair": "ko-vi"}
+{"headword": "전화", "phonetic": "jeonhwa", "pos": "danh từ", "meanings": ["điện thoại"], "examples": ["전화가 충전 중입니다. — Điện thoại đang sạc."], "aliases": ["jeonhwa"], "lang_pair": "ko-vi"}
+{"headword": "책", "phonetic": "chaek", "pos": "danh từ", "meanings": ["sách"], "examples": ["이 책은 재미있습니다. — Cuốn sách này rất hay."], "aliases": ["chaek"], "lang_pair": "ko-vi"}
+{"headword": "배우다", "phonetic": "baeuda", "pos": "động từ", "meanings": ["học"], "examples": ["한국어를 배웁니다. — Tôi học tiếng Hàn."], "aliases": ["baeuda"], "lang_pair": "ko-vi"}
+{"headword": "언어", "phonetic": "eoneo", "pos": "danh từ", "meanings": ["ngôn ngữ"], "examples": ["베트남어는 언어입니다. — Tiếng Việt là một ngôn ngữ."], "aliases": ["eoneo"], "lang_pair": "ko-vi"}
+{"headword": "집", "phonetic": "jip", "pos": "danh từ", "meanings": ["nhà"], "examples": ["집에 갑니다. — Tôi về nhà."], "aliases": ["jip"], "lang_pair": "ko-vi"}
+{"headword": "xin chào", "phonetic": "", "pos": "thán từ", "meanings": ["안녕하세요 (annyeonghaseyo)"], "examples": ["Xin chào! — 안녕하세요!"], "aliases": [], "lang_pair": "vi-ko"}
+{"headword": "cảm ơn", "phonetic": "", "pos": "động từ", "meanings": ["감사합니다 (gamsahamnida)"], "examples": ["Cảm ơn bạn. — 감사합니다."], "aliases": [], "lang_pair": "vi-ko"}
+{"headword": "từ điển", "phonetic": "", "pos": "danh từ", "meanings": ["사전 (sajeon)"], "examples": ["Tra từ điển. — 사전에서 찾기."], "aliases": [], "lang_pair": "vi-ko"}
+{"headword": "nước", "phonetic": "", "pos": "danh từ", "meanings": ["물 (mul)"], "examples": ["Một ly nước. — 물 한 잔."], "aliases": [], "lang_pair": "vi-ko"}
+{"headword": "máy tính", "phonetic": "", "pos": "danh từ", "meanings": ["컴퓨터 (keompyuteo)"], "examples": ["Máy tính của tôi. — 제 컴퓨터."], "aliases": [], "lang_pair": "vi-ko"}
+{"headword": "điện thoại", "phonetic": "", "pos": "danh từ", "meanings": ["전화 (jeonhwa)"], "examples": ["Điện thoại đang sạc. — 전화가 충전 중입니다."], "aliases": [], "lang_pair": "vi-ko"}
+{"headword": "sách", "phonetic": "", "pos": "danh từ", "meanings": ["책 (chaek)"], "examples": ["Tôi đọc sách. — 책을 읽습니다."], "aliases": [], "lang_pair": "vi-ko"}
+{"headword": "nhà", "phonetic": "", "pos": "danh từ", "meanings": ["집 (jip)"], "examples": ["Nhà tôi. — 제 집."], "aliases": [], "lang_pair": "vi-ko"}
+{"headword": "color", "phonetic": "/ˈkʌlər/", "pos": "danh từ", "meanings": ["màu sắc"], "examples": ["What color is it? — Nó màu gì?"], "aliases": ["colour"], "lang_pair": "en-US-vi"}
+{"headword": "organize", "phonetic": "/ˈɔːrɡənaɪz/", "pos": "động từ", "meanings": ["tổ chức", "sắp xếp"], "examples": ["Organize your tools. — Sắp xếp dụng cụ của bạn đi."], "aliases": ["organise"], "lang_pair": "en-US-vi"}
+{"headword": "center", "phonetic": "/ˈsentər/", "pos": "danh từ", "meanings": ["trung tâm"], "examples": ["The city center. — Trung tâm thành phố."], "aliases": ["centre"], "lang_pair": "en-US-vi"}
+{"headword": "favorite", "phonetic": "/ˈfeɪvərɪt/", "pos": "tính từ", "meanings": ["yêu thích"], "examples": ["My favorite book. — Cuốn sách yêu thích của tôi."], "aliases": ["favourite"], "lang_pair": "en-US-vi"}
+{"headword": "apartment", "phonetic": "/əˈpɑːrtmənt/", "pos": "danh từ", "meanings": ["căn hộ"], "examples": ["She lives in an apartment. — Cô ấy sống trong một căn hộ."], "aliases": ["flat"], "lang_pair": "en-US-vi"}
+{"headword": "truck", "phonetic": "/trʌk/", "pos": "danh từ", "meanings": ["xe tải"], "examples": ["A truck delivered the fridge. — Một chiếc xe tải chở tủ lạnh tới."], "aliases": ["lorry"], "lang_pair": "en-US-vi"}
+{"headword": "vacation", "phonetic": "/veɪˈkeɪʃn/", "pos": "danh từ", "meanings": ["kỳ nghỉ"], "examples": ["We are on vacation. — Chúng tôi đang đi nghỉ."], "aliases": ["holiday"], "lang_pair": "en-US-vi"}
+{"headword": "từ điển", "phonetic": "", "pos": "danh từ", "meanings": ["dictionary"], "examples": ["Tra từ điển. — Look it up in the dictionary."], "aliases": [], "lang_pair": "vi-en-GB"}
+{"headword": "nước", "phonetic": "", "pos": "danh từ", "meanings": ["water"], "examples": ["Một ly nước. — A glass of water."], "aliases": [], "lang_pair": "vi-en-GB"}
+{"headword": "sách", "phonetic": "", "pos": "danh từ", "meanings": ["book"], "examples": ["Tôi đọc sách. — I read a book."], "aliases": [], "lang_pair": "vi-en-GB"}
+{"headword": "nhà", "phonetic": "", "pos": "danh từ", "meanings": ["house", "home"], "examples": ["Nhà tôi. — My house."], "aliases": [], "lang_pair": "vi-en-GB"}

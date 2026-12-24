@@ -1,0 +1,28 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  @apply bg-stone-100 text-stone-900 antialiased dark:bg-stone-950 dark:text-stone-100;
+}
+
+/* Android 15+ (targetSdk 35+, bản này 37 cho Android 17) ép edge-to-edge:
+   chừa vùng an toàn cho thanh trạng thái/điều hướng và tai thỏ. */
+.app-shell {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+  padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+  padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+}
+@media (min-width: 640px) {
+  .app-shell {
+    padding-right: max(1rem, env(safe-area-inset-right, 0px));
+    padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  }
+}
+.app-header {
+  top: env(safe-area-inset-top, 0px);
+}

@@ -1,0 +1,36 @@
+# Node / frontend
+node_modules/
+dist/
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Android / Gradle build outputs
+src-tauri/gen/android/app/build/
+src-tauri/gen/android/build/
+src-tauri/gen/android/.gradle/
+src-tauri/gen/android/local.properties
+src-tauri/gen/apple/build/
+.gradle/
+*.apk
+*.aab
+
+# Generated sample pack artifacts (regenerate with scripts/build_pack.py)
+data/out/
+
+# Secrets / signing — never commit
+*.jks
+*.keystore
+key.properties
+keystore.properties
+.env
+.env.*
+
+# Logs / IDE / OS
+*.log
+.DS_Store
+.idea/
+.vscode/
+*.iml
+Thumbs.db
