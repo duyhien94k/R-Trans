@@ -106,9 +106,27 @@ jobs:
           fi
       - name: Build APK (debug, chưa ký release)
         env:
-          # Máy Android mới page-size 16K: native lib phải align 16K
+          # Máy Android mới page-size 16K: native lib phải align 16K.
+          # Chỉ build aarch64 (máy Lily): cờ page-size 16K có thể làm
+          # linker 32-bit (armv7/i686) fail khi build universal APK.
           RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
-        run: npm run tauri android build -- --debug --apk
+        run: |
+          set -o pipefail
+          npm run tauri android build -- --debug --apk --target aarch64 2>&1 | tee build-apk.log
+      - name: Hiện cuối log build (khi fail)
+        if: failure()
+        run: |
+          echo "## Log build APK (200 dòng cuối)" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          tail -200 build-apk.log >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          tail -60 build-apk.log | while IFS= read -r line; do echo "::error::$line"; done || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-apk-log
+          path: build-apk.log
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: tu-dien-offline-android-apk
