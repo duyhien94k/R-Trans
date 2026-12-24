@@ -46,6 +46,8 @@ jobs:
 
   android:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -132,3 +134,22 @@ jobs:
           name: tu-dien-offline-android-apk
           path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
+      # Artifact Actions phải đăng nhập GitHub mới tải được. Đăng thêm APK
+      # lên release "preview" công khai để tải trực tiếp không cần login:
+      # https://github.com/duyhien94k/R-Trans/releases/download/preview/RTrans-preview.apk
+      - name: Đăng APK lên release preview (tải công khai)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          APK="$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)"
+          echo "APK: $APK"
+          cp "$APK" RTrans-preview.apk
+          if ! gh release view preview >/dev/null 2>&1; then
+            gh release create preview --prerelease \
+              --title "R-Trans preview (APK debug)" \
+              --notes "APK debug build tự động từ nhánh main. Cài thử trên Android 17; nếu máy báo khác chữ ký, gỡ bản cũ trước."
+          fi
+          gh release upload preview RTrans-preview.apk --clobber
+          echo "Đã đăng: https://github.com/duyhien94k/R-Trans/releases/download/preview/RTrans-preview.apk"
