@@ -1001,22 +1001,21 @@ function MainApp() {
                   </button>
                 </div>
 
-                <div className="mt-3">
-                  {packs.length === 0 && !wordOfDay ? (
-                    <div className="rounded-2xl border border-dashed border-slate-300 p-6 text-center dark:border-slate-700">
-                      <Package className="mx-auto mb-2 text-slate-400" size={32} />
-                      <p className="font-semibold">Chưa có gói dữ liệu nào trên máy</p>
-                      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                        Tải gói từ điển về máy để tra offline, hoặc dùng tab Dịch thuật ngay.
-                      </p>
+                <div className="mt-3 space-y-3">
+                  {packs.length === 0 && (
+                    <div className="flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200">
+                      <span className="min-w-0 flex-1">
+                        Chưa tải gói từ điển đầy đủ (đang dùng dữ liệu mẫu ít từ).
+                      </span>
                       <button
-                        className="mt-3 rounded-xl bg-blue-700 px-4 py-2 font-medium text-white hover:bg-blue-800"
+                        className="shrink-0 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
                         onClick={() => setTab(window.innerWidth >= 768 ? "settings" : "personal")}
                       >
-                        Mở Gói dữ liệu
+                        Tải gói
                       </button>
                     </div>
-                  ) : !query.trim() ? (
+                  )}
+                  {!query.trim() ? (
                     <div className="space-y-3">
                       {wordOfDay && (
                         <section className={cardClass}>
@@ -1102,12 +1101,50 @@ function MainApp() {
                     <p className={`${cardClass} text-sm text-slate-500 dark:text-slate-400`}>
                       Đang tra cứu “{query}”…
                     </p>
-                  ) : searched && results.length === 0 ? (
-                    <p className={cardClass}>
-                      Không tìm thấy “{query}” trong các gói đã cài. Thử gõ ngắn hơn, đổi chiều
-                      tra, hoặc tải thêm gói dữ liệu.
-                    </p>
-                  ) : (
+                  ) : searched && results.length === 0 ? (() => {
+                    const neededPairs =
+                      language === "all"
+                        ? []
+                        : direction === "toVi"
+                          ? [`${language}-vi`]
+                          : direction === "fromVi"
+                            ? [`vi-${language}`]
+                            : [`${language}-vi`, `vi-${language}`];
+                    const hasRequiredPack =
+                      packs.length > 0 &&
+                      (neededPairs.length === 0 ||
+                        packs.some((p) => neededPairs.includes(p.langPair)));
+                    if (!hasRequiredPack) {
+                      const label =
+                        neededPairs.length === 1
+                          ? langPairLabel(neededPairs[0])
+                          : langOption?.label ?? "đầy đủ";
+                      return (
+                        <div className={cardClass}>
+                          <p className="font-semibold">
+                            Chưa tải gói từ điển {label}
+                          </p>
+                          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                            {packs.length === 0
+                              ? "Hiện chỉ có vài chục từ mẫu. Hãy tải gói đầy đủ để tra được hầu hết từ vựng."
+                              : `Gói ${label} chưa được tải về máy nên không tra được “${query}”.`}
+                          </p>
+                          <button
+                            className="mt-3 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+                            onClick={() => setTab(window.innerWidth >= 768 ? "settings" : "personal")}
+                          >
+                            Mở Gói dữ liệu
+                          </button>
+                        </div>
+                      );
+                    }
+                    return (
+                      <p className={cardClass}>
+                        Không tìm thấy “{query}” trong các gói đã cài. Thử gõ ngắn hơn, đổi chiều
+                        tra, hoặc tải thêm gói dữ liệu.
+                      </p>
+                    );
+                  })() : (
                     <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:divide-slate-800 dark:border-slate-800 dark:bg-[#111a33]">
                       {results.map((r) => (
                         <li key={`${r.packId}-${r.entryId}`}>
