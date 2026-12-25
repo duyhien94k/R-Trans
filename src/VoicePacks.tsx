@@ -173,49 +173,55 @@ export function VoicePacks({ flash }: { flash: (message: string) => void }) {
       </p>
       {isTauri && engine?.needed && (
         <div className="mt-3 rounded-xl bg-blue-50 p-3 dark:bg-blue-950/40">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="min-w-0 flex-1 font-medium">
-              {engine.name} v{engine.version}
-            </span>
-            <span className="text-sm text-slate-500 dark:text-slate-400">
-              {formatMB(engine.sizeBytes)}
-            </span>
-            {engine.installed ? (
-              <>
-                <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">
-                  Đã cài
-                </span>
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-medium">
+                {engine.name} v{engine.version}
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {formatMB(engine.sizeBytes)}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {engine.installed ? (
+                <>
+                  <span className="whitespace-nowrap rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">
+                    Đã cài
+                  </span>
+                  <button
+                    className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-white px-2.5 py-1.5 text-sm font-medium text-red-600 dark:bg-slate-900"
+                    disabled={busy === "engine"}
+                    onClick={() => void removeEngine()}
+                  >
+                    <Trash2 size={15} /> Xoá
+                  </button>
+                </>
+              ) : (
                 <button
-                  className="flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-sm font-medium text-red-600 dark:bg-slate-900"
+                  className={`relative flex w-[128px] shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg px-2 py-1.5 text-sm font-semibold tabular-nums text-white disabled:cursor-wait ${
+                    busy === "engine" ? "bg-blue-300 dark:bg-blue-950" : "bg-blue-600"
+                  }`}
                   disabled={busy === "engine"}
-                  onClick={() => void removeEngine()}
+                  onClick={() => void downloadEngine()}
                 >
-                  <Trash2 size={15} /> Xoá
+                  {busy === "engine" && (
+                    <span
+                      className="absolute inset-y-0 left-0 bg-blue-600 transition-all duration-150 ease-out"
+                      style={{ width: `${Math.max(4, progress.engine ?? 0)}%` }}
+                      aria-hidden
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center gap-1">
+                    <Download size={14} className="shrink-0" />
+                    {busy === "engine"
+                      ? (progress.engine ?? 0) >= 99
+                        ? "Đang cài…"
+                        : `Đang tải ${progress.engine ?? 0}%`
+                      : "Tải bộ máy"}
+                  </span>
                 </button>
-              </>
-            ) : (
-              <button
-                className="relative flex min-w-[116px] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:cursor-wait"
-                disabled={busy === "engine"}
-                onClick={() => void downloadEngine()}
-              >
-                {busy === "engine" && (
-                  <span
-                    className="absolute inset-y-0 left-0 bg-blue-800/70 transition-all duration-150 ease-out"
-                    style={{ width: `${Math.max(4, progress.engine ?? 0)}%` }}
-                    aria-hidden
-                  />
-                )}
-                <span className="relative z-10 flex items-center gap-1">
-                  <Download size={15} />
-                  {busy === "engine"
-                    ? (progress.engine ?? 0) >= 99
-                      ? "Đang cài…"
-                      : `Đang tải ${progress.engine ?? 0}%`
-                    : "Tải bộ máy"}
-                </span>
-              </button>
-            )}
+              )}
+            </div>
           </div>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             APK không đóng sẵn thư viện giọng cho nhẹ; bộ máy tải một lần,
@@ -256,49 +262,53 @@ export function VoicePacks({ flash }: { flash: (message: string) => void }) {
               key={pack.id}
               className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"
             >
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="min-w-0 flex-1 font-medium">{pack.name}</span>
-                <span className="text-sm text-slate-500 dark:text-slate-400">
-                  {formatMB(pack.sizeBytes)}
-                </span>
-                {pack.installed ? (
-                  <>
-                    <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">
-                      Đã cài
-                    </span>
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{pack.name}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {formatMB(pack.sizeBytes)}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {pack.installed ? (
+                    <>
+                      <span className="whitespace-nowrap rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">
+                        Đã cài
+                      </span>
+                      <button
+                        className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-white px-2.5 py-1.5 text-sm font-medium text-red-600 dark:bg-slate-900"
+                        disabled={busy === pack.id}
+                        onClick={() => void remove(pack)}
+                      >
+                        <Trash2 size={15} /> Xoá
+                      </button>
+                    </>
+                  ) : (
                     <button
-                      className="flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-sm font-medium text-red-600 dark:bg-slate-900"
+                      className={`relative flex w-[128px] shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg px-2 py-1.5 text-sm font-semibold tabular-nums text-white ${
+                        busy === pack.id ? "bg-blue-300 dark:bg-blue-950" : "bg-blue-600"
+                      }`}
                       disabled={busy === pack.id}
-                      onClick={() => void remove(pack)}
+                      onClick={() => void download(pack)}
                     >
-                      <Trash2 size={15} /> Xoá
+                      {busy === pack.id && (
+                        <span
+                          className="absolute inset-y-0 left-0 bg-blue-600 transition-all duration-150 ease-out"
+                          style={{ width: `${Math.max(4, progress[pack.id] ?? 0)}%` }}
+                          aria-hidden
+                        />
+                      )}
+                      <span className="relative z-10 flex items-center gap-1">
+                        <Download size={14} className="shrink-0" />
+                        {busy === pack.id
+                          ? (progress[pack.id] ?? 0) >= 99
+                            ? "Đang cài…"
+                            : `Đang tải ${progress[pack.id] ?? 0}%`
+                          : "Tải giọng"}
+                      </span>
                     </button>
-                  </>
-                ) : (
-                  <button
-                    className={`relative flex min-w-[116px] shrink-0 items-center justify-center overflow-hidden rounded-lg px-3 py-1.5 text-sm font-semibold text-white ${
-                      busy === pack.id ? "bg-blue-300 dark:bg-blue-950" : "bg-blue-600"
-                    }`}
-                    disabled={busy === pack.id}
-                    onClick={() => void download(pack)}
-                  >
-                    {busy === pack.id && (
-                      <span
-                        className="absolute inset-y-0 left-0 bg-blue-600 transition-all duration-150 ease-out"
-                        style={{ width: `${Math.max(4, progress[pack.id] ?? 0)}%` }}
-                        aria-hidden
-                      />
-                    )}
-                    <span className="relative z-10 flex items-center gap-1">
-                      <Download size={15} />
-                      {busy === pack.id
-                        ? (progress[pack.id] ?? 0) >= 99
-                          ? "Đang cài…"
-                          : `Đang tải ${progress[pack.id] ?? 0}%`
-                        : "Tải giọng"}
-                    </span>
-                  </button>
-                )}
+                  )}
+                </div>
               </div>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 Nguồn: {pack.source} · Giấy phép: {pack.license} ·{" "}
