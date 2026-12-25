@@ -52,8 +52,10 @@ Build tự động từ nhánh `main` trên GitHub Actions, đăng công khai t�
 - Chi tiết mục từ: phiên âm/cách đọc, từ loại, nghĩa đánh số, tab
   Định nghĩa/Ví dụ/Đồng nghĩa/Liên quan (đồng nghĩa, trái nghĩa, họ từ, cụm
   thành ngữ khi gói dữ liệu có — schema pack v3, vẫn đọc pack v1/v2); nút đọc
-  phát âm đúng giọng theo ngôn ngữ (en-GB/en-US/zh-CN/ja-JP/ko-KR/vi-VN, TTS
-  hệ thống — máy cần có giọng tương ứng). Lịch sử, yêu thích.
+  phát âm đúng giọng theo ngôn ngữ (en-GB/en-US/zh-CN/ja-JP/ko-KR/vi-VN):
+  ưu tiên gói giọng offline tải riêng trong Cá nhân/Cài đặt (Piper cho
+  Việt/Anh/Trung, Supertonic 3 cho Nhật+Hàn, kiểm SHA-256), thiếu gói thì
+  giọng hệ thống đúng locale, máy thiếu giọng thì đọc online dự phòng. Lịch sử, yêu thích.
 - **Flashcard ôn lặp lại:** thêm từ chi tiết từ/sổ từ/yêu thích hoặc tự tạo,
   lật thẻ, Đã nhớ/Chưa nhớ theo lịch 1·3·7·14·30·60 ngày, lưu trên máy cả
   app lẫn PWA, xuất CSV/Anki TSV.

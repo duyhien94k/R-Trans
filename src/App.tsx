@@ -50,6 +50,7 @@ import {
 } from "./languages";
 import { listenOnce, speechRecognitionAvailable } from "./speech";
 import { speakText } from "./tts";
+import { VoicePacks } from "./VoicePacks";
 
 type Tab = "dictionary" | "translate" | "flashcard" | "personal" | "history" | "settings";
 type Direction = "both" | "toVi" | "fromVi";
@@ -637,6 +638,7 @@ function MainApp() {
         </p>
       </section>
       {packsSection}
+      <VoicePacks flash={flash} />
       <TranslateSettings flash={flash} />
     </div>
   );

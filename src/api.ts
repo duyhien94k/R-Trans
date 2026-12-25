@@ -637,3 +637,32 @@ export const flashcardApi = {
     return invoke("delete_flashcard", { id });
   },
 };
+
+// ---------- Gói giọng nói offline ----------
+export interface VoicePackInfo {
+  id: string;
+  name: string;
+  locales: string[];
+  sizeBytes: number;
+  license: string;
+  source: string;
+  installed: boolean;
+  installedBytes: number;
+}
+
+export const voiceApi = {
+  async list(): Promise<VoicePackInfo[]> {
+    if (!isTauri) return [];
+    return invoke("list_voice_packs");
+  },
+  async download(packId: string): Promise<VoicePackInfo> {
+    return invoke("download_voice_pack", { packId });
+  },
+  async remove(packId: string): Promise<void> {
+    return invoke("delete_voice_pack", { packId });
+  },
+  /** Base64 WAV đọc offline; lỗi "NO_VOICE_PACK" nếu chưa cài gói. */
+  async synthesize(text: string, locale: string): Promise<string> {
+    return invoke("synthesize_voice", { text, locale });
+  },
+};

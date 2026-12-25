@@ -36,3 +36,24 @@ SHA-256 thật của từng file). App mặc định đọc manifest từ Releas
 người dùng chỉ tải pack ngôn ngữ mình cần. File `data/sample-multilingual.jsonl`
 chỉ còn là dữ liệu mẫu trong repo để test pipeline đóng pack, không nằm
 trong bản cài.
+
+## Gói giọng nói offline (TTS)
+
+Mỗi ngôn ngữ một gói giọng tải riêng trong Cá nhân/Cài đặt (app Android/PC),
+kiểm SHA-256, xoá/cập nhật như gói từ điển. Model tải trực tiếp từ release
+`tts-models` của sherpa-onnx (k2-fsa, Apache-2.0), app không đóng gói lại
+model. Thứ tự đọc: gói giọng offline đã cài → giọng hệ thống đúng locale →
+đọc online dự phòng. Bản PWA chưa chạy gói giọng offline (chưa tích hợp
+sherpa-onnx WebAssembly).
+
+| Gói | Giọng | Dung lượng tải | Nguồn | Giấy phép |
+|---|---|---:|---|---|
+| `voice-vi` | Piper `vi_VN-vais1000-medium` int8 + lexicon-vi | ~22 MB | Piper voices (rhasspy) qua sherpa-onnx | Dataset VAIS-1000 CC BY 4.0; lưu ý bản sherpa fine-tune từ giọng lessac (Blizzard 2013 giới hạn nghiên cứu) — chuỗi giấy phép chưa sạch hoàn toàn |
+| `voice-en-gb` | Piper `en_GB-cori-medium` int8 + lexicon-en-us | ~27 MB | Piper voices qua sherpa-onnx | LibriVox public domain, trained from scratch |
+| `voice-en-us` | Piper `en_US-kristin-medium` int8 + lexicon-en-us | ~27 MB | Piper voices qua sherpa-onnx | LibriVox public domain, trained from scratch |
+| `voice-zh` | Piper `zh_CN-chaowen-medium` int8 (lexicon+FST trong gói) | ~14 MB | Piper voices (OHF-Voice) qua sherpa-onnx | OHF-Voice CC0; lưu ý fine-tune từ Xiao Ya (BZNSYP/DataBaker non-commercial) — chuỗi giấy phép chưa sạch hoàn toàn |
+| `voice-ja-ko` | Supertonic 3 int8 (một model chung Nhật + Hàn, 31 ngôn ngữ, không có Trung) | ~129 MB | Supertone qua sherpa-onnx | Weights BigScience OpenRAIL-M © 2026 Supertone Inc.: dùng/phân phối được trong giới hạn use-based restrictions (cấm mạo danh không đồng ý, nội dung gây hại/bất hợp pháp; phải tiết lộ giọng máy tạo), code MIT |
+
+Piper không cấp giấy phép riêng cho voice weights; giấy phép trên là của
+dataset/model như MODEL_CARD trong từng gói. Không dùng giọng thương mại
+hoặc không rõ quyền (vd huayan License Unknown, alan/amy chuỗi lessac).

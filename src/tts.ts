@@ -114,6 +114,37 @@ export function speakText(
   lastOnError = onError;
   stopOnline();
 
+  // 1) Gói giọng offline đã cài (app Android/PC) — đọc không cần mạng.
+  if ("__TAURI_INTERNALS__" in window) {
+    void (async () => {
+      try {
+        const { voiceApi } = await import("./api");
+        const wavBase64 = await voiceApi.synthesize(trimmed, locale);
+        const audio = new Audio(`data:audio/wav;base64,${wavBase64}`);
+        onlineAudio = audio;
+        onError?.(`Đọc offline bằng gói giọng ${langName(locale)} đã cài.`);
+        await audio.play();
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        if (message.includes("NO_VOICE_PACK")) {
+          speakWithSystemOrOnline(trimmed, locale, onError);
+        } else {
+          onError?.(`Gói giọng offline lỗi: ${message}`);
+          speakWithSystemOrOnline(trimmed, locale, onError);
+        }
+      }
+    })();
+    return;
+  }
+  speakWithSystemOrOnline(trimmed, locale, onError);
+}
+
+function speakWithSystemOrOnline(
+  trimmed: string,
+  locale: string,
+  onError?: (message: string) => void,
+): void {
+
   const bridge = window.AndroidTts;
   if (bridge) {
     try {

@@ -6,6 +6,7 @@ mod packs;
 mod search;
 mod translate;
 mod user;
+mod voice;
 #[cfg(windows)]
 mod windows_sel;
 
@@ -22,6 +23,38 @@ use tauri::{Manager, State};
 /// Dữ liệu mẫu nhúng sẵn đa ngôn ngữ (Anh-Anh, Anh-Mỹ, Trung, Nhật, Hàn —
 /// hai chiều với tiếng Việt) để test ngay lần đầu mở app.
 /// KHÔNG phải từ điển đầy đủ — dữ liệu thật sẽ đến qua data pack.
+
+#[tauri::command]
+fn list_voice_packs(state: State<'_, AppState>) -> Vec<voice::VoicePackInfo> {
+    voice::list_voice_packs(&state.data_dir)
+}
+
+#[tauri::command]
+async fn download_voice_pack(
+    state: State<'_, AppState>,
+    pack_id: String,
+) -> Result<voice::VoicePackInfo, String> {
+    voice::download_voice_pack(&state.data_dir, &pack_id).await
+}
+
+#[tauri::command]
+fn delete_voice_pack(state: State<'_, AppState>, pack_id: String) -> Result<(), String> {
+    voice::delete_voice_pack(&state.data_dir, &pack_id)
+}
+
+/// Đọc offline bằng gói giọng đã cài, trả base64 WAV.
+/// Lỗi "NO_VOICE_PACK" = chưa cài gói cho locale này.
+#[tauri::command]
+async fn synthesize_voice(
+    state: State<'_, AppState>,
+    text: String,
+    locale: String,
+) -> Result<String, String> {
+    let data_dir = state.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || voice::synthesize(&data_dir, &text, &locale))
+        .await
+        .map_err(|e| e.to_string())?
+}
 
 pub struct AppState {
     data_dir: PathBuf,
@@ -580,6 +613,10 @@ fn run_inner() {
             get_bubble_enabled,
             replace_selection,
             bubble_action,
+            list_voice_packs,
+            download_voice_pack,
+            delete_voice_pack,
+            synthesize_voice,
         ])
         .run(tauri::generate_context!())
         .expect("Lỗi khi chạy ứng dụng Từ Điển Offline");
