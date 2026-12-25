@@ -1,0 +1,45 @@
+name: Build Data Packs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/build_full_data.py"
+      - "scripts/build_data_release.py"
+      - "scripts/build_pack.py"
+      - ".github/workflows/data.yml"
+
+concurrency:
+  group: data-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  data:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: data/full/cache
+          key: full-data-sources-v1
+      - name: Dựng dữ liệu từ điển thật 10 gói
+        run: python3 scripts/build_full_data.py --out data/full
+      - name: Đóng pack đầy đủ + manifest
+        run: python3 scripts/build_data_release.py --full-dir data/full --out data/release
+      - name: Đăng pack + manifest lên release data
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          ls -lh data/release
+          if ! gh release view data >/dev/null 2>&1; then
+            gh release create data --prerelease \
+              --title "R-Trans data packs" \
+              --notes "Gói dữ liệu từ điển thật tải theo nhu cầu cho R-Trans (nguồn mở, giấy phép ghi trong manifest). App đọc manifest.json tại đây, kiểm SHA-256 rồi cài pack." || true
+          fi
+          gh release upload data data/release/manifest.json data/release/*.zip data/release/*.entries.json.gz --clobber
+          echo "Manifest: https://github.com/duyhien94k/R-Trans/releases/download/data/manifest.json"

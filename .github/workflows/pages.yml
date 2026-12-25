@@ -1,0 +1,59 @@
+name: Deploy PWA (GitHub Pages)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "index.html"
+      - "package*.json"
+      - "vite.config.ts"
+      - "tailwind.config.js"
+      - "postcss.config.js"
+      - "tsconfig.json"
+      - "scripts/build_full_data.py"
+      - "scripts/build_data_release.py"
+      - "scripts/build_pack.py"
+      - ".github/workflows/pages.yml"
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v6
+        with:
+          path: data/full/cache
+          key: full-data-sources-v1
+      - name: Build PWA + đóng gói dữ liệu cùng trang
+        run: |
+          npm run build
+          python3 scripts/build_full_data.py --out data/full
+          python3 scripts/build_data_release.py --full-dir data/full --out dist/data --base-url data
+          ls -lh dist dist/data
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

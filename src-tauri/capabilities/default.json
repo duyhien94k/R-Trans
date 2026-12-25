@@ -1,0 +1,18 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "description": "Quyền tối thiểu cho Từ Điển Offline: core + mở hộp thoại chọn file import pack",
+  "identifier": "default",
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "core:event:allow-listen",
+    "core:window:allow-hide",
+    "core:window:allow-show",
+    "core:window:allow-set-focus"
+  ],
+  "windows": [
+    "main",
+    "quick",
+    "bubble"
+  ]
+}

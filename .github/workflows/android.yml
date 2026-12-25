@@ -1,0 +1,137 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "index.html"
+      - "package*.json"
+      - "vite.config.ts"
+      - "tailwind.config.js"
+      - "postcss.config.js"
+      - "tsconfig.json"
+      - "src-tauri/src/**"
+      - "src-tauri/gen/android/**"
+      - "src-tauri/capabilities/**"
+      - "src-tauri/Cargo.*"
+      - "src-tauri/build.rs"
+      - "src-tauri/tauri.conf.json"
+      - "src-tauri/icons/**"
+      - ".github/workflows/android.yml"
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Chuẩn bị Android SDK + NDK
+        run: |
+          set -x
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$ANDROID_HOME ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT SDK_ROOT=$SDK_ROOT"
+          ls "$SDK_ROOT" || echo "::error::Không thấy thư mục SDK $SDK_ROOT"
+          ls "$SDK_ROOT/platforms" "$SDK_ROOT/build-tools" "$SDK_ROOT/ndk" || true
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.0.12077973" \
+              || echo "::warning::sdkmanager cài SDK 37 lỗi, để Gradle tự tải"
+          else
+            echo "::warning::Không thấy sdkmanager tại $SDKMANAGER, để Gradle tự tải SDK"
+          fi
+          ls "$SDK_ROOT/platforms" "$SDK_ROOT/build-tools" "$SDK_ROOT/ndk" || true
+          if [ -d "$SDK_ROOT/ndk/27.0.12077973" ]; then
+            NDK_DIR="$SDK_ROOT/ndk/27.0.12077973"
+          else
+            NDK_DIR="$(ls -d "$SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -1)"
+          fi
+          echo "NDK_DIR=$NDK_DIR"
+          [ -n "$NDK_DIR" ] || echo "::error::Không có NDK nào trong $SDK_ROOT/ndk"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: android-v090-no-sherpa
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-v2-${{ hashFiles('src-tauri/gen/android/**/*.gradle*', 'src-tauri/gen/android/**/gradle-wrapper.properties') }}
+      - run: npm ci
+      - name: Khởi tạo Android project (nếu chưa có trong repo)
+        run: |
+          if [ ! -d src-tauri/gen/android ]; then
+            npm run tauri android init
+          fi
+      - name: Build APK (release, strip symbol, ký debug cho preview)
+        env:
+          RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
+        run: |
+          set -o pipefail
+          df -h . | tee build-apk.log
+          free -h | tee -a build-apk.log || true
+          if ! npm run tauri android build -- --apk --target aarch64 --verbose 2>&1 | tee -a build-apk.log; then
+            echo "::warning::Build APK lần 1 fail, thử lại lần 2" | tee -a build-apk.log
+            npm run tauri android build -- --apk --target aarch64 --verbose 2>&1 | tee -a build-apk.log
+          fi
+          ls -lh $(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk')
+      - name: Hiện cuối log build (khi fail)
+        if: failure()
+        run: |
+          echo "## Log build APK (200 dòng cuối)" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          tail -200 build-apk.log >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          tail -60 build-apk.log | while IFS= read -r line; do echo "::error::$line"; done || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: build-apk-log
+          path: build-apk.log
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tu-dien-offline-android-apk
+          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+      - name: Đăng APK lên release preview (tải công khai)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          APK="$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -print -quit)"
+          echo "APK: $APK"
+          cp "$APK" RTrans-preview.apk
+          if ! gh release view preview >/dev/null 2>&1; then
+            gh release create preview --prerelease \
+              --title "R-Trans preview (APK + PC)" \
+              --notes "Bản preview build tự động từ nhánh main: APK Android, Windows, Linux, macOS. Chưa ký số thương mại." || true
+          fi
+          gh release upload preview RTrans-preview.apk --clobber
+          echo "Đã đăng: https://github.com/duyhien94k/R-Trans/releases/download/preview/RTrans-preview.apk"

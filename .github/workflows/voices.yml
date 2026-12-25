@@ -1,0 +1,42 @@
+name: Build Voice Packs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/build_voice_release.py"
+      - "src-tauri/src/voice.rs"
+      - ".github/workflows/voices.yml"
+
+concurrency:
+  group: voices-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  voices:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: voices/cache
+          key: voice-models-v2-engine
+      - name: Đóng zip gói giọng + manifest
+        run: python3 scripts/build_voice_release.py --out voices/release --cache voices/cache
+      - name: Đăng zip giọng lên release voices
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          ls -lh voices/release
+          if ! gh release view voices >/dev/null 2>&1; then
+            gh release create voices --prerelease \
+              --title "R-Trans voice packs (gói giọng offline)" \
+              --notes "Gói giọng nói offline tải thủ công như gói từ điển: mỗi ngôn ngữ một file zip, kèm voices-manifest.json (dung lượng, SHA-256, nguồn, giấy phép). Tải zip bằng trình duyệt rồi trong app vào Cá nhân/Cài đặt > Gói giọng nói offline > Nhập gói giọng từ file zip. Tắt mạng vẫn nghe được." || true
+          fi
+          gh release upload voices voices/release/voices-manifest.json voices/release/*.zip --clobber
+          echo "Manifest: https://github.com/duyhien94k/R-Trans/releases/download/voices/voices-manifest.json"

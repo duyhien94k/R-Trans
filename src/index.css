@@ -1,0 +1,27 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+html,
+body,
+#root {
+  max-width: 100%;
+  overflow-x: clip;
+}
+img {
+  max-width: 100%;
+}
+body {
+  @apply bg-slate-100 text-slate-900 antialiased dark:bg-[#0a1128] dark:text-slate-100;
+}
+
+/* Android 15+ (targetSdk 35+, bản này 37 cho Android 17) ép edge-to-edge:
+   chừa vùng an toàn cho thanh trạng thái/điều hướng và tai thỏ. */
+.app-shell {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+}
