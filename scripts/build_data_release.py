@@ -58,6 +58,11 @@ def main() -> None:
     ap.add_argument("--input", default=str(ROOT / "data" / "sample-multilingual.jsonl"))
     ap.add_argument("--version", default="0.1.0", help="Phiên bản pack mẫu")
     ap.add_argument("--out", default=str(ROOT / "data" / "release"))
+    ap.add_argument(
+        "--base-url",
+        default=BASE_URL,
+        help="Tiền tố URL trong manifest (mặc định release data; PWA dùng 'data' tương đối cùng trang)",
+    )
     args = ap.parse_args()
 
     grouped: dict[str, list[str]] = {pair: [] for pair in PACKS}
@@ -104,6 +109,19 @@ def main() -> None:
             zip_src = pack_out / zip_name
             zip_dst = out_dir / zip_name
             zip_dst.write_bytes(zip_src.read_bytes())
+            # Bản entries JSON cho PWA (trình duyệt không đọc SQLite pack):
+            # cùng nội dung mục từ, PWA tải về lưu IndexedDB tra offline.
+            entries_name = f"{pack_id}-{args.version}.entries.json"
+            entries = [json.loads(line) for line in lines]
+            entries_dst = out_dir / entries_name
+            entries_dst.write_text(
+                json.dumps(
+                    {"id": pack_id, "name": name, "langPair": pair,
+                     "version": args.version, "entries": entries},
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
             manifest_packs.append(
                 {
                     "id": pack_id,
@@ -112,8 +130,10 @@ def main() -> None:
                     "version": args.version,
                     "entryCount": len(lines),
                     "sizeBytes": zip_dst.stat().st_size,
-                    "url": f"{BASE_URL}/{zip_name}",
+                    "url": f"{args.base_url}/{zip_name}",
                     "sha256": sha256_of(zip_dst),
+                    "entriesUrl": f"{args.base_url}/{entries_name}",
+                    "entriesSha256": sha256_of(entries_dst),
                 }
             )
             print(f"OK {pack_id}: {len(lines)} mục, {zip_dst.stat().st_size} bytes")

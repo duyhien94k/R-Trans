@@ -19,6 +19,34 @@ tra cứu (app nhớ lựa chọn). Tổng cộng 10 gói dữ liệu tải riê
 > đăng trên release `data` của GitHub — cần ngôn ngữ nào thì tải pack đó về máy.
 > Pack mẫu chỉ để thử luồng tải/cài/tra offline, **không phải từ điển đầy đủ**.
 > Nguồn dữ liệu thật cho từng gói xem `DATA_SOURCES.md`.
+## Tải về / dùng thử (preview)
+
+Build tự động từ nhánh `main` trên GitHub Actions, đăng công khai tại
+release [preview](https://github.com/duyhien94k/R-Trans/releases/tag/preview):
+
+| Nền tảng | Link tải cố định |
+|---|---|
+| Android (APK) | https://github.com/duyhien94k/R-Trans/releases/download/preview/RTrans-preview.apk |
+| Windows (cài đặt) | https://github.com/duyhien94k/R-Trans/releases/download/preview/RTrans-windows-x64-setup.exe |
+| Windows (MSI) | https://github.com/duyhien94k/R-Trans/releases/download/preview/RTrans-windows-x64.msi |
+| macOS (Intel + Apple Silicon) | https://github.com/duyhien94k/R-Trans/releases/download/preview/RTrans-macos-universal.dmg |
+| Linux (AppImage) | https://github.com/duyhien94k/R-Trans/releases/download/preview/RTrans-linux-x86_64.AppImage |
+| Linux (Debian/Ubuntu .deb) | https://github.com/duyhien94k/R-Trans/releases/download/preview/RTrans-linux-x86_64.deb |
+| **PWA (dùng ngay trên trình duyệt)** | **https://duyhien94k.github.io/R-Trans/** |
+
+- **PWA:** mở link trên, vào **Gói dữ liệu** tải gói ngôn ngữ cần dùng (lưu
+  trong trình duyệt, tra offline được), bấm "Cài đặt ứng dụng" của trình
+  duyệt để thêm vào màn hình chính như app. Tab Dịch dùng Google/MyMemory,
+  phát âm bằng giọng của trình duyệt/hệ thống.
+- Bản preview **chưa ký số thương mại**: Windows SmartScreen có thể cảnh
+  báo (chọn *More info → Run anyway*), macOS Gatekeeper chặn lần đầu
+  (chuột phải vào app → *Open*, hoặc `xattr -dr com.apple.quarantine
+  "/Applications/Từ Điển Offline.app"`), Linux AppImage cần quyền chạy
+  (`chmod +x RTrans-linux-x86_64.AppImage`). Android ký debug: máy báo
+  khác chữ ký thì gỡ bản cũ trước khi cài.
+- App không đóng gói sẵn dữ liệu: cài xong vào **Gói dữ liệu** tải gói
+  ngôn ngữ (hiện là pack mẫu ít mục để thử luồng tải).
+
 ## Tính năng
 
 - Tra cứu offline: khớp chính xác → tiền tố → chứa trong từ → tìm trong nghĩa/ví dụ (FTS5),

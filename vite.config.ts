@@ -3,6 +3,9 @@ import react from "@vitejs/plugin-react";
 
 // Tauri v2: fixed dev port, don't clear Rust errors from terminal.
 export default defineConfig({
+  // Đường dẫn tương đối để cùng một bản build chạy được trong Tauri
+  // và trên GitHub Pages (https://duyhien94k.github.io/R-Trans/).
+  base: "./",
   plugins: [react()],
   clearScreen: false,
   server: {

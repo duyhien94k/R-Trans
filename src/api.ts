@@ -3,6 +3,14 @@ import { invoke } from "@tauri-apps/api/core";
 // Trong app thật, pack mẫu được Rust cài vào thư mục dữ liệu lần đầu mở.
 import sampleRaw from "../data/sample-multilingual.jsonl?raw";
 import { matchesLanguage, type LanguageCode } from "./languages";
+import {
+  defaultWebManifestUrl,
+  deleteWebPack,
+  downloadWebPack,
+  fetchWebRemotePacks,
+  listWebPacks,
+  type WebPack,
+} from "./webPacks";
 
 export interface EntrySummary {
   packId: string;
@@ -40,6 +48,9 @@ export interface RemotePack {
   sizeBytes: number;
   url: string;
   sha256: string;
+  /** Bản entries JSON cho PWA (app native bỏ qua). */
+  entriesUrl?: string;
+  entriesSha256?: string;
 }
 
 export interface HistoryItem {
@@ -59,9 +70,11 @@ export interface FavoriteItem {
 export const isTauri =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-/** URL manifest mặc định: release dữ liệu cố định `data` trên GitHub R-Trans. */
-export const DEFAULT_MANIFEST_URL =
-  "https://github.com/duyhien94k/R-Trans/releases/download/data/manifest.json";
+/** URL manifest mặc định: app native đọc release dữ liệu cố định `data`;
+ *  PWA đọc manifest cùng trang (GitHub Releases chặn CORS với trình duyệt). */
+export const DEFAULT_MANIFEST_URL = isTauri
+  ? "https://github.com/duyhien94k/R-Trans/releases/download/data/manifest.json"
+  : defaultWebManifestUrl();
 /** URL placeholder cũ (trỏ release latest = preview APK) để tự di trú. */
 export const OLD_MANIFEST_URL =
   "https://github.com/duyhien94k/R-Trans/releases/latest/download/manifest.json";
@@ -100,11 +113,35 @@ export function normalize(text: string): string {
     .trim();
 }
 
-function sampleSearch(query: string, limit: number, language: LanguageCode): EntrySummary[] {
+interface IndexedEntry {
+  packId: string;
+  entryId: number;
+  e: SampleEntry;
+}
+
+async function webEntries(): Promise<IndexedEntry[]> {
+  const packs: WebPack[] = await listWebPacks();
+  if (!packs.length)
+    return sampleEntries.map((e, i) => ({
+      packId: "sample-multilingual",
+      entryId: i + 1,
+      e,
+    }));
+  return packs.flatMap((pack) =>
+    pack.entries.map((e, i) => ({ packId: pack.info.id, entryId: i + 1, e })),
+  );
+}
+
+async function sampleSearch(
+  query: string,
+  limit: number,
+  language: LanguageCode,
+): Promise<EntrySummary[]> {
   const q = normalize(query);
   if (!q) return [];
-  const scored = sampleEntries
-    .map((e, i) => {
+  const all = await webEntries();
+  const scored = all
+    .map(({ e, packId, entryId }) => {
       const norm = normalize(e.headword);
       const aliasNorms = (e.aliases ?? []).map(normalize);
       const body = normalize(
@@ -120,15 +157,15 @@ function sampleSearch(query: string, limit: number, language: LanguageCode): Ent
               : body.includes(q)
                 ? 3
                 : 9;
-      return { e, i, rank };
+      return { e, packId, entryId, rank };
     })
     .filter((x) => matchesLanguage(x.e.lang_pair, language))
     .filter((x) => x.rank < 9)
     .sort((a, b) => a.rank - b.rank || a.e.headword.length - b.e.headword.length)
     .slice(0, limit);
-  return scored.map(({ e, i }) => ({
-    packId: "sample-multilingual",
-    entryId: i + 1,
+  return scored.map(({ e, packId, entryId }) => ({
+    packId,
+    entryId,
     headword: e.headword,
     phonetic: e.phonetic,
     pos: e.pos,
@@ -173,7 +210,9 @@ export const api = {
   },
   async getEntry(packId: string, entryId: number): Promise<EntryDetail | null> {
     if (!isTauri) {
-      const e = sampleEntries[entryId - 1];
+      const all = await webEntries();
+      const hit = all.find((x) => x.packId === packId && x.entryId === entryId);
+      const e = hit?.e;
       if (!e) return null;
       const favorites = lsGet<FavoriteItem[]>("td-favorites", []);
       const history = lsGet<HistoryItem[]>("td-history", []).filter(
@@ -202,33 +241,23 @@ export const api = {
     return invoke("get_entry", { packId, entryId });
   },
   async listPacks(): Promise<PackInfo[]> {
-    if (!isTauri)
-      return [
-        {
-          id: "sample-multilingual",
-          name: "Mẫu đa ngôn ngữ (seed, không phải từ điển đầy đủ)",
-          langPair: "multi",
-          version: "0.3.0",
-          entryCount: sampleEntries.length,
-          sizeBytes: 0,
-        },
-      ];
+    if (!isTauri) return (await listWebPacks()).map((p) => p.info);
     return invoke("list_packs");
   },
   async fetchRemotePacks(manifestUrl: string): Promise<RemotePack[]> {
-    if (!isTauri) throw new Error("Chỉ tải được pack trong app (PC/Android), preview trình duyệt chỉ xem giao diện + dữ liệu mẫu.");
+    if (!isTauri) return fetchWebRemotePacks(manifestUrl);
     return invoke("fetch_remote_packs", { manifestUrl });
   },
   async downloadPack(manifestUrl: string, packId: string): Promise<PackInfo> {
-    if (!isTauri) throw new Error("Chỉ tải được pack trong app (PC/Android).");
+    if (!isTauri) return downloadWebPack(manifestUrl, packId);
     return invoke("download_pack", { manifestUrl, packId });
   },
   async importPack(path: string): Promise<PackInfo> {
-    if (!isTauri) throw new Error("Chỉ import được pack trong app (PC/Android).");
+    if (!isTauri) throw new Error("Bản PWA tải gói từ danh sách phía trên; import file chỉ có trong app PC/Android.");
     return invoke("import_pack", { path });
   },
   async deletePack(packId: string): Promise<void> {
-    if (!isTauri) throw new Error("Preview trình duyệt không xoá được pack mẫu.");
+    if (!isTauri) return deleteWebPack(packId);
     return invoke("delete_pack", { packId });
   },
   async listHistory(): Promise<HistoryItem[]> {
@@ -258,7 +287,12 @@ export const api = {
     return invoke("toggle_favorite", { packId, entryId, headword });
   },
   async getSetting(key: string): Promise<string | null> {
-    if (!isTauri) return lsGet<string | null>(`td-setting-${key}`, null);
+    if (!isTauri) {
+      const v = lsGet<string | null>(`td-setting-${key}`, null);
+      if (key === "manifest_url" && v?.includes("github.com/duyhien94k/R-Trans/releases"))
+        return null;
+      return v;
+    }
     return invoke("get_setting", { key });
   },
   async setSetting(key: string, value: string): Promise<void> {
@@ -338,23 +372,24 @@ async function previewTranslate(
           ? `vi-${target}`
           : null;
     if (pair && text.trim().split(/\s+/).length <= 8) {
-      const hit = sampleEntries.find(
-        (e) => e.lang_pair === pair && normalize(e.headword) === normalize(text),
-      );
+      const all = await webEntries();
+      const hit = all
+        .map((x) => x.e)
+        .find((e) => e.lang_pair === pair && normalize(e.headword) === normalize(text));
       if (hit)
         return {
           translated: hit.meanings.join("; "),
           sourceLang,
           targetLang: target,
           origin: "offline",
-          providerLabel: "Từ điển offline (dữ liệu mẫu preview)",
+          providerLabel: "Từ điển offline (gói đã tải trên máy)",
         };
     }
     if (config.provider === "offline")
-      throw new Error("Không khớp mục nào trong dữ liệu mẫu offline.");
+      throw new Error("Không khớp mục nào trong gói offline đã tải.");
   }
   if (config.provider === "openai")
-    throw new Error("Preview trình duyệt chưa gọi OpenAI-compatible; dùng trong app PC/Android.");
+    throw new Error("Bản PWA chưa gọi OpenAI-compatible (khóa API lưu trong app PC/Android); dùng Google/MyMemory.");
   try {
     const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${onlineCode(sourceLang)}&tl=${onlineCode(target)}&dt=t&q=${encodeURIComponent(text)}`;
     const resp = await fetch(url);

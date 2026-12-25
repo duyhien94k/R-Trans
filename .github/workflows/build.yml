@@ -10,15 +10,29 @@ on:
     tags: ["v*"]
 
 jobs:
+  # Bản PC Windows + Linux + macOS (universal Intel/Apple Silicon):
+  # build mỗi lần push main, đăng lên release preview công khai cùng APK
+  # với tên file cố định theo nền tảng để link tải không đổi.
   desktop:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: windows-latest
+            label: windows
+            rust-targets: ""
+            build-args: ""
           - platform: macos-latest
+            label: macos
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            build-args: "--target universal-apple-darwin"
           - platform: ubuntu-22.04
+            label: linux
+            rust-targets: ""
+            build-args: ""
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v7
@@ -27,22 +41,62 @@ jobs:
           node-version: 22
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
       - name: Cài thư viện hệ thống (Linux)
-        if: matrix.platform == 'ubuntu-22.04'
+        if: matrix.label == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
       - run: npm ci
-      - uses: tauri-apps/tauri-action@v1
+      - name: Build bản PC (${{ matrix.label }})
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run tauri build -- ${{ matrix.build-args }} 2>&1 | tee build-desktop.log
+          find src-tauri/target -path '*bundle*' -type f | head -30
+      - name: Hiện cuối log build (khi fail)
+        if: failure()
+        shell: bash
+        run: |
+          echo "## Log build desktop ${{ matrix.label }} (200 dòng cuối)" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          tail -200 build-desktop.log >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          tail -40 build-desktop.log | while IFS= read -r line; do echo "::error::$line"; done || true
+      - name: Đăng bản PC lên release preview (tên file cố định)
+        if: github.ref == 'refs/heads/main'
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "Từ Điển Offline ${{ github.ref_name }}"
-          releaseDraft: true
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          mkdir -p out-pc
+          pick() { find src-tauri/target -path '*bundle*' -name "$1" -type f | head -1; }
+          case "${{ matrix.label }}" in
+            windows)
+              cp "$(pick '*-setup.exe')" out-pc/RTrans-windows-x64-setup.exe
+              cp "$(pick '*.msi')" out-pc/RTrans-windows-x64.msi
+              ;;
+            macos)
+              cp "$(pick '*.dmg')" out-pc/RTrans-macos-universal.dmg
+              ;;
+            linux)
+              cp "$(pick '*.AppImage')" out-pc/RTrans-linux-x86_64.AppImage
+              cp "$(pick '*.deb')" out-pc/RTrans-linux-x86_64.deb
+              ;;
+          esac
+          ls -lh out-pc
+          if ! gh release view preview >/dev/null 2>&1; then
+            gh release create preview --prerelease \
+              --title "R-Trans preview (APK + PC)" \
+              --notes "Bản preview build tự động từ nhánh main: APK Android, Windows, Linux, macOS. Chưa ký số thương mại."
+          fi
+          gh release upload preview out-pc/* --clobber
+          echo "Đã đăng bản PC ${{ matrix.label }} lên release preview."
 
   android:
     runs-on: ubuntu-24.04
@@ -178,5 +232,39 @@ jobs:
               --title "R-Trans data packs (mẫu)" \
               --notes "Gói dữ liệu mẫu tải theo nhu cầu cho R-Trans. App đọc manifest.json tại đây, kiểm SHA-256 rồi cài pack. Dữ liệu đầy đủ sẽ bổ sung sau."
           fi
-          gh release upload data data/release/manifest.json data/release/*.zip --clobber
+          gh release upload data data/release/manifest.json data/release/*.zip data/release/*.entries.json --clobber
           echo "Manifest: https://github.com/duyhien94k/R-Trans/releases/download/data/manifest.json"
+
+  # Bản PWA trên GitHub Pages: https://duyhien94k.github.io/R-Trans/
+  # Gói dữ liệu + manifest đóng cùng trang (data/) vì GitHub Releases
+  # chặn CORS với trình duyệt. Lần đầu có thể cần bật Pages trong
+  # Settings > Pages > Source: GitHub Actions.
+  pages:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build PWA + đóng gói dữ liệu cùng trang
+        run: |
+          npm run build
+          python3 scripts/build_data_release.py --out dist/data --base-url data
+          ls -lh dist dist/data | head -40
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
