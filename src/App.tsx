@@ -1064,7 +1064,7 @@ function MainApp() {
             <button
               key={id}
               onClick={() => setTab(id)}
-              className={`flex flex-col items-center gap-0.5 py-2 text-xs font-medium ${
+              className={`flex min-w-0 flex-col items-center gap-0.5 px-1 py-2 text-xs font-medium ${
                 activeMobileTab === id
                   ? "text-blue-700 dark:text-sky-300"
                   : "text-slate-500 dark:text-slate-400"

@@ -12,10 +12,12 @@ class MainActivity : TauriActivity() {
   // TTS native: WebView Android thường không có speechSynthesis nên nút
   // loa không ra tiếng. Gắn cầu nối AndroidTts (TextToSpeech) để giao
   // diện gọi đọc phát âm theo locale. Tạo sớm để sẵn sàng khi bấm loa.
-  private val ttsBridge by lazy { TtsBridge(this) }
+  @Volatile private var appWebView: WebView? = null
+  private val ttsBridge by lazy { TtsBridge(this) { appWebView } }
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    appWebView = webView
     webView.addJavascriptInterface(ttsBridge, "AndroidTts")
   }
 

@@ -5,6 +5,15 @@
 html {
   -webkit-tap-highlight-color: transparent;
 }
+html,
+body,
+#root {
+  max-width: 100%;
+  overflow-x: clip;
+}
+img {
+  max-width: 100%;
+}
 body {
   @apply bg-slate-100 text-slate-900 antialiased dark:bg-[#0a1128] dark:text-slate-100;
 }
