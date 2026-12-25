@@ -254,7 +254,7 @@ def stream_filter_kaikki(fetcher, sid, name, url, cache_name, license_,
     """
     key_src = ("\n".join(sorted(word_set or [])) + keep_senses).encode()
     key = hashlib.sha1(key_src).hexdigest()[:8]
-    filename = f"{cache_name}-v3-{key}.jsonl.gz"
+    filename = f"{cache_name}-v4-{key}.jsonl.gz"
     path = fetcher.cache / filename
     meta = {"id": sid, "name": name, "url": url, "license": license_,
             "license_url": license_url, "used_for": used_for, "note": note}
@@ -295,7 +295,8 @@ def stream_filter_kaikki(fetcher, sid, name, url, cache_name, license_,
                     continue
                 if lang_codes and o.get("lang_code") not in lang_codes:
                     continue
-                slim = {k: o[k] for k in ("word", "lang_code", "pos")
+                slim = {k: o[k] for k in ("word", "lang_code", "pos",
+                                          "synonyms", "antonyms")
                         if k in o}
                 if keep_senses != "none" and o.get("senses"):
                     senses = []
@@ -314,6 +315,12 @@ def stream_filter_kaikki(fetcher, sid, name, url, cache_name, license_,
                             item["examples"] = [
                                 {k: ex[k] for k in ("text", "translation")
                                  if k in ex} for ex in s["examples"][:2]]
+                        for rel_key in ("synonyms", "antonyms"):
+                            if s.get(rel_key):
+                                item[rel_key] = [
+                                    {"word": x.get("word")} if isinstance(x, dict) else x
+                                    for x in s[rel_key][:12]
+                                ]
                         if item:
                             senses.append(item)
                     if senses:
@@ -485,6 +492,20 @@ def examples_of(entry):
             if text:
                 out.append(f"{text} — {tr}" if tr else text)
     return out
+
+
+def relations_of(entry, key):
+    out = []
+    for item in entry.get(key, []) or []:
+        w = clean(item.get("word") if isinstance(item, dict) else item, 60)
+        if w:
+            out.append(w)
+    for s in entry.get("senses", []) or []:
+        for item in s.get(key, []) or []:
+            w = clean(item.get("word") if isinstance(item, dict) else item, 60)
+            if w:
+                out.append(w)
+    return dedup(out, 12)
 
 
 def ipa_of(entry, prefer_tags=()):
@@ -861,25 +882,27 @@ def main():
     for o in iter_jsonl_gz(vi_extract):
         lc, word, pos = o.get("lang_code"), o.get("word", ""), o.get("pos", "")
         gloss = glosses_of(o)
+        syns = relations_of(o, "synonyms")
+        ants = relations_of(o, "antonyms")
         if lc == "en" and gloss:
             en_vi.add(word, pos, gloss, examples_of(o),
                       aliases=forms_of(o), phonetic=ipa_of(o),
-                      phonetic_priority=1)
+                      phonetic_priority=1, synonyms=syns, antonyms=ants)
             counts["viwikt_en"] += 1
         elif lc == "ja" and gloss:
             ja_vi.add(word, pos, gloss, examples_of(o),
                       aliases=forms_of(o), phonetic=ipa_of(o),
-                      phonetic_priority=1)
+                      phonetic_priority=1, synonyms=syns, antonyms=ants)
             counts["viwikt_ja"] += 1
         elif lc in ("zh", "cmn") and gloss:
             zh_vi.add(word, pos, gloss, examples_of(o),
                       aliases=forms_of(o), phonetic=ipa_of(o),
-                      phonetic_priority=1)
+                      phonetic_priority=1, synonyms=syns, antonyms=ants)
             counts["viwikt_zh"] += 1
         elif lc == "ko" and gloss:
             ko_vi.add(word, pos, gloss, examples_of(o),
                       aliases=forms_of(o), phonetic=ipa_of(o),
-                      phonetic_priority=1)
+                      phonetic_priority=1, synonyms=syns, antonyms=ants)
             counts["viwikt_ko"] += 1
         elif lc == "vi":
             for tr in o.get("translations", []) or []:
@@ -890,7 +913,7 @@ def main():
                 roman = clean(tr.get("roman", ""), 60)
                 meaning = f"{tw} ({roman})" if roman and roman not in tw \
                     and tr.get("lang_code") in ("ja", "ko", "zh", "cmn") else tw
-                if store.add(word, pos, [meaning]):
+                if store.add(word, pos, [meaning], synonyms=syns, antonyms=ants):
                     counts[f"viwikt_vi_trans_{tr.get('lang_code')}"] += 1
     log(f"viwiktionary: {dict(counts)} | en-vi={len(en_vi)} ja-vi={len(ja_vi)} "
         f"zh-vi={len(zh_vi)} ko-vi={len(ko_vi)} vi-en={len(vi_en)} "
@@ -904,7 +927,9 @@ def main():
         for g in glosses_of(o):
             meanings += [clean(x) for x in g.split(";") if clean(x)]
         if meanings and vi_en.add(o.get("word", ""), o.get("pos", ""),
-                                  meanings, examples_of(o)):
+                                  meanings, examples_of(o),
+                                  synonyms=relations_of(o, "synonyms"),
+                                  antonyms=relations_of(o, "antonyms")):
             n += 1
     counts["enwikt_vi_gloss"] = n
     counts["vnedict"] = parse_vnedict(vnedict_zip, vi_en)

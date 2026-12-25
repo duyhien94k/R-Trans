@@ -19,11 +19,28 @@ class MainActivity : TauriActivity() {
     super.onWebViewCreate(webView)
     appWebView = webView
     webView.addJavascriptInterface(ttsBridge, "AndroidTts")
+    webView.addJavascriptInterface(
+      object {
+        @android.webkit.JavascriptInterface
+        fun sync(enabled: Boolean) {
+          runOnUiThread {
+            try {
+              File(filesDir, "bubble_enabled.txt").writeText(if (enabled) "1" else "0")
+            } catch (_: Exception) {
+            }
+            overlayPermissionRequested = false
+            syncBubbleService()
+          }
+        }
+      },
+      "AndroidBubble",
+    )
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     handleSharedText(intent)
+    handleOpenTab(intent)
     try {
       super.onCreate(savedInstanceState)
     } catch (t: Throwable) {
@@ -39,11 +56,23 @@ class MainActivity : TauriActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     handleSharedText(intent)
+    handleOpenTab(intent)
   }
 
   override fun onResume() {
     super.onResume()
     syncBubbleService()
+  }
+
+  private fun handleOpenTab(intent: Intent?) {
+    val tab = intent?.getStringExtra("open_tab") ?: return
+    if (tab.isBlank()) return
+    appWebView?.post {
+      appWebView?.evaluateJavascript(
+        "window.__rtransOpenTab && window.__rtransOpenTab(${org.json.JSONObject.quote(tab)})",
+        null,
+      )
+    }
   }
 
   /**
@@ -70,9 +99,8 @@ class MainActivity : TauriActivity() {
   }
 
   /**
-   * P4: bong bóng nổi mặc định tắt. Giao diện ghi cờ bubble_enabled.txt;
-   * khi app quay lại tiền cảnh mới xin quyền overlay (rõ ràng, một lần mỗi
-   * lần bật) và khởi động/dừng BubbleService theo cờ.
+   * P4: bong bóng nổi mặc định tắt. Giao diện ghi cờ bubble_enabled.txt và gọi
+   * AndroidBubble.sync(enabled) để xin quyền overlay hoặc bật/tắt ngay lập tức.
    */
   private fun syncBubbleService() {
     val enabled = try {

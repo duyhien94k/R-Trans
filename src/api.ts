@@ -147,26 +147,30 @@ async function sampleSearch(
   limit: number,
   language: LanguageCode,
 ): Promise<EntrySummary[]> {
+  const qLower = query.trim().toLowerCase();
   const q = normalize(query);
   if (!q) return [];
   const all = await webEntries();
   const scored = all
     .map(({ e, packId, entryId }) => {
+      const hwLower = e.headword.toLowerCase();
       const norm = normalize(e.headword);
       const aliasNorms = (e.aliases ?? []).map(normalize);
       const body = normalize(
         [e.headword, e.phonetic, ...(e.aliases ?? []), ...e.meanings, ...e.examples].join(" "),
       );
       const rank =
-        norm === q || aliasNorms.includes(q)
+        hwLower === qLower
           ? 0
-          : norm.startsWith(q) || aliasNorms.some((a) => a.startsWith(q))
+          : norm === q || aliasNorms.includes(q)
             ? 1
-            : norm.includes(q) || aliasNorms.some((a) => a.includes(q))
+            : norm.startsWith(q) || aliasNorms.some((a) => a.startsWith(q))
               ? 2
-              : body.includes(q)
+              : norm.includes(q) || aliasNorms.some((a) => a.includes(q))
                 ? 3
-                : 9;
+                : body.includes(q)
+                  ? 4
+                  : 9;
       return { e, packId, entryId, rank };
     })
     .filter((x) => matchesLanguage(x.e.lang_pair, language))

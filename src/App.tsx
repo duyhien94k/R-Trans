@@ -238,10 +238,17 @@ function MainApp() {
       setInstallPrompt(e);
     };
     window.addEventListener("beforeinstallprompt", onInstall);
+    const win = window as unknown as { __rtransOpenTab?: (t: string) => void };
+    win.__rtransOpenTab = (t: string) => {
+      if (t === "translate" || t === "dictionary" || t === "flashcard" || t === "personal") {
+        setTab(t);
+      }
+    };
     return () => {
       window.removeEventListener("focus", checkShared);
       document.removeEventListener("visibilitychange", checkShared);
       window.removeEventListener("beforeinstallprompt", onInstall);
+      delete win.__rtransOpenTab;
     };
   }, [refreshSideData, flash, applyDarkClass, loadRemotePacks]);
 

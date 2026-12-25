@@ -154,12 +154,14 @@ pub fn search(
     limit: i64,
     language: Option<&str>,
 ) -> Vec<EntrySummary> {
+    let q_exact = query.trim().to_lowercase();
     let q = normalize(query);
     if q.is_empty() {
         return Vec::new();
     }
     let limit = limit.clamp(1, 100);
     let per_query = limit * 2;
+    let exact_limit: i64 = 500;
     let (pair_a, pair_b) = lang_pairs_for(language);
     let upper = next_prefix(&q);
     let lang = lang_filter("");
@@ -181,16 +183,29 @@ pub fn search(
         })
         .collect();
 
-    // 0: khớp chính xác trên headword (O(log N) qua idx_entries_norm) & alias (O(log N) qua idx_entry_aliases_norm)
+    // 0/1: khớp chính xác trên headword (O(log N) qua idx_entries_norm).
+    // Ưu tiên khớp đúng dấu (rank 0) trước khớp bỏ dấu (rank 1) để gõ "Bố"
+    // luôn thấy "bố"/"Bố" trước "bo"/"bò", và lấy LIMIT 500 để không bị cắt mất.
     for (pack_id, conn, alias_table) in &conns {
-        collect_with(
-            conn,
-            pack_id,
-            &format!("{SELECT_COLS} WHERE headword_norm = ?1 AND {lang} LIMIT ?2"),
-            params![q, per_query, pair_a, pair_b],
-            0,
-            &mut found,
-        );
+        if let Ok(mut stmt) = conn.prepare(&format!(
+            "{SELECT_COLS} WHERE headword_norm = ?1 AND {lang} LIMIT ?2"
+        )) {
+            if let Ok(rows) = stmt.query_map(params![q, exact_limit, pair_a, pair_b], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, String>(5)?,
+                ))
+            }) {
+                for row in rows.flatten() {
+                    let rank = if row.1.to_lowercase() == q_exact { 0 } else { 1 };
+                    insert_entry(pack_id, row, rank, &mut found);
+                }
+            }
+        }
         if *alias_table {
             collect_with(
                 conn,
@@ -199,13 +214,13 @@ pub fn search(
                     "{SELECT_COLS} WHERE id IN (SELECT entry_id FROM entry_aliases WHERE alias_norm = ?1 LIMIT ?2) AND {lang} LIMIT ?2"
                 ),
                 params![q, per_query, pair_a, pair_b],
-                0,
+                1,
                 &mut found,
             );
         }
     }
 
-    // 1: tiền tố bằng B-tree range scan (O(log N), không quét cả bảng như LIKE)
+    // 2: tiền tố bằng B-tree range scan (O(log N), không quét cả bảng như LIKE)
     for (pack_id, conn, alias_table) in &conns {
         if let Some(ref hi) = upper {
             collect_with(
@@ -216,7 +231,7 @@ pub fn search(
                      ORDER BY length(headword_norm), headword_norm LIMIT ?2"
                 ),
                 params![q, per_query, pair_a, pair_b, hi],
-                1,
+                2,
                 &mut found,
             );
             if *alias_table {
@@ -230,14 +245,14 @@ pub fn search(
                          ) AND {lang} LIMIT ?2"
                     ),
                     params![q, per_query, pair_a, pair_b, hi],
-                    1,
+                    2,
                     &mut found,
                 );
             }
         }
     }
 
-    // 2: FTS5 (đã có chỉ mục ngược nên rất nhanh) khi còn thiếu kết quả
+    // 4: FTS5 (đã có chỉ mục ngược nên rất nhanh) khi còn thiếu kết quả
     if (found.len() as i64) < limit && !fts_query.is_empty() {
         for (pack_id, conn, _) in &conns {
             collect_with(
@@ -250,7 +265,7 @@ pub fn search(
                     lang_filter("e.")
                 ),
                 params![fts_query, per_query, pair_a, pair_b],
-                3,
+                4,
                 &mut found,
             );
         }
@@ -268,7 +283,7 @@ pub fn search(
                      ORDER BY length(headword_norm), headword_norm LIMIT ?2"
                 ),
                 params![pattern, per_query, pair_a, pair_b],
-                2,
+                3,
                 &mut found,
             );
         }

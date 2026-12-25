@@ -112,7 +112,7 @@ export async function downloadWebPack(
     throw new Error("Gói này chưa có bản entries JSON cho PWA.");
   const resp = await fetch(pack.entriesUrl);
   if (!resp.ok) throw new Error(`Tải gói trả lỗi HTTP ${resp.status}`);
-  const total = Number(resp.headers.get("content-length")) || pack.sizeBytes || 0;
+  const cl = Number(resp.headers.get("content-length")) || 0;
   let buf: ArrayBuffer;
   if (resp.body && onProgress) {
     onProgress(0);
@@ -126,8 +126,16 @@ export async function downloadWebPack(
       if (value) {
         chunks.push(value);
         received += value.byteLength;
-        if (total > 0) {
-          const pct = Math.min(99, Math.round((received * 100) / total));
+        if (cl > 0) {
+          const pct = Math.min(99, Math.round((received * 100) / cl));
+          if (pct !== lastPct) {
+            lastPct = pct;
+            onProgress(pct);
+          }
+        } else {
+          // Chưa biết Content-Length: ước lượng tăng mượt dựa trên dung lượng nén (~22% gói SQLite).
+          const est = Math.max(1, Math.round(pack.sizeBytes * 0.25));
+          const pct = Math.min(95, Math.round((received * 100) / est));
           if (pct !== lastPct) {
             lastPct = pct;
             onProgress(pct);
@@ -146,13 +154,18 @@ export async function downloadWebPack(
   } else {
     buf = await resp.arrayBuffer();
   }
-  if (pack.entriesSha256) {
+  const head = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+  const isGzip = head.length >= 2 && head[0] === 0x1f && head[1] === 0x8b;
+  if (isGzip && pack.entriesSha256) {
     const actual = await sha256Hex(buf);
     if (actual !== pack.entriesSha256.toLowerCase())
       throw new Error("SHA-256 của gói không khớp manifest, đã huỷ cài.");
   }
   let text: string;
-  if (pack.entriesUrl.endsWith(".gz")) {
+  if (isGzip) {
+    if (typeof DecompressionStream === "undefined") {
+      throw new Error("Trình duyệt này chưa hỗ trợ giải nén gzip (DecompressionStream).");
+    }
     const stream = new Blob([buf])
       .stream()
       .pipeThrough(new DecompressionStream("gzip"));
@@ -173,6 +186,15 @@ export async function downloadWebPack(
     entryCount: entries.length,
     sizeBytes: buf.byteLength,
   };
-  await saveWebPack({ info, entries });
+  try {
+    await saveWebPack({ info, entries });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (msg.toLowerCase().includes("quota")) {
+      throw new Error("Trình duyệt hết dung lượng lưu trữ IndexedDB. Xoá bớt gói khác rồi thử lại.");
+    }
+    throw new Error(`Không lưu được gói vào trình duyệt: ${msg}`);
+  }
+  onProgress?.(100);
   return info;
 }

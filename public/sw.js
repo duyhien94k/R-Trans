@@ -1,7 +1,7 @@
 // Service worker R-Trans PWA: cache vỏ app để mở offline.
 // Gói dữ liệu người dùng tải lưu trong IndexedDB (không qua SW),
 // manifest/gói trên trang luôn lấy bản mới nhất khi có mạng.
-const CACHE = "rtrans-shell-v1";
+const CACHE = "rtrans-shell-v2";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {

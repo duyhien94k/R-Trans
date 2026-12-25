@@ -42,6 +42,9 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
+      - name: Nâng phiên bản tự động theo run_number
+        shell: bash
+        run: python3 scripts/bump_version.py "${{ github.run_number }}"
       - name: Build bản PC (windows)
         shell: bash
         run: |

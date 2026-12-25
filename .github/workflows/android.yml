@@ -88,6 +88,8 @@ jobs:
           if [ ! -d src-tauri/gen/android ]; then
             npm run tauri android init
           fi
+      - name: Nâng phiên bản tự động theo run_number
+        run: python3 scripts/bump_version.py "${{ github.run_number }}"
       - name: Build APK (release, strip symbol, ký debug cho preview)
         env:
           RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"

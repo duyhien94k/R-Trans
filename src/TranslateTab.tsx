@@ -755,6 +755,7 @@ export function TranslateSettings({ flash }: { flash: (msg: string) => void }) {
                 setBubble(enabled);
                 try {
                   await desktopApi.setBubbleEnabled(enabled);
+                  (window as unknown as { AndroidBubble?: { sync: (on: boolean) => void } }).AndroidBubble?.sync(enabled);
                   flash(
                     enabled
                       ? "Đã bật bong bóng — nếu máy hỏi quyền hiển thị trên app khác, hãy cấp quyền rồi quay lại app."

@@ -99,9 +99,9 @@ def main() -> None:
     # PWA: icon chính bản xanh đậm; maskable nền xanh full-bleed, icon trong vùng an toàn.
     for size in (128, 192, 256, 512):
         save(resize(icon_dark, size), ROOT / f"public/icons/icon-{size}.png")
-    maskable = Image.new("RGBA", (512, 512), NAVY)
-    inner = resize(icon_dark, 400)
-    maskable.alpha_composite(inner, (56, 56))
+    margin = int(min(icon_dark.width, icon_dark.height) * 0.085)
+    cropped = icon_dark.crop((margin, margin, icon_dark.width - margin, icon_dark.height - margin))
+    maskable = resize(cropped, 512).convert("RGB")
     save(maskable, ROOT / "public/icons/icon-maskable-512.png")
 
     # PC (Tauri): png + ico + icns từ bản xanh đậm.

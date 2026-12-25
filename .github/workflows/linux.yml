@@ -46,6 +46,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
       - run: npm ci
+      - name: Nâng phiên bản tự động theo run_number
+        run: python3 scripts/bump_version.py "${{ github.run_number }}"
       - name: Build bản PC (linux)
         shell: bash
         run: |
