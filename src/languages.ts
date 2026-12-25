@@ -14,6 +14,7 @@ export type LanguageCode =
 export interface LanguageOption {
   code: LanguageCode;
   label: string;
+  flag: string;
   /** Locale đọc phát âm (TTS) cho từ thuộc ngôn ngữ này. */
   locale: string;
   tryWords: string[];
@@ -24,6 +25,7 @@ export interface LanguageOption {
 export const LANGUAGE_OPTIONS: LanguageOption[] = [
   {
     code: "all",
+    flag: "🌐",
     label: "Tất cả",
     locale: "vi-VN",
     tryWords: ["tu dien", "colour", "color", "ni hao", "jisho", "sajeon"],
@@ -31,6 +33,7 @@ export const LANGUAGE_OPTIONS: LanguageOption[] = [
   },
   {
     code: "en-GB",
+    flag: "🇬🇧",
     label: "Anh-Anh",
     locale: "en-GB",
     tryWords: ["colour", "organise", "flat", "lorry", "holiday", "màu sắc"],
@@ -38,6 +41,7 @@ export const LANGUAGE_OPTIONS: LanguageOption[] = [
   },
   {
     code: "en-US",
+    flag: "🇺🇸",
     label: "Anh-Mỹ",
     locale: "en-US",
     tryWords: ["dictionary", "color", "computer", "may lanh", "thank you"],
@@ -45,6 +49,7 @@ export const LANGUAGE_OPTIONS: LanguageOption[] = [
   },
   {
     code: "zh",
+    flag: "🇨🇳",
     label: "Trung",
     locale: "zh-CN",
     tryWords: ["你好", "ni hao", "词典", "cidian", "谢谢", "xie xie"],
@@ -52,6 +57,7 @@ export const LANGUAGE_OPTIONS: LanguageOption[] = [
   },
   {
     code: "ja",
+    flag: "🇯🇵",
     label: "Nhật",
     locale: "ja-JP",
     tryWords: ["辞書", "jisho", "ありがとう", "arigatou", "水", "mizu"],
@@ -59,6 +65,7 @@ export const LANGUAGE_OPTIONS: LanguageOption[] = [
   },
   {
     code: "ko",
+    flag: "🇰🇷",
     label: "Hàn",
     locale: "ko-KR",
     tryWords: ["사전", "sajeon", "안녕하세요", "감사합니다", "물"],

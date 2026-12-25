@@ -27,6 +27,10 @@ export interface EntryDetail extends Omit<EntrySummary, "preview"> {
   examples: string[];
   /** Dạng viết khác / cách đọc: pinyin, kana, romaji, romanization... */
   aliases: string[];
+  synonyms: string[];
+  antonyms: string[];
+  wordFamily: string[];
+  phrases: string[];
   isFavorite: boolean;
 }
 
@@ -87,6 +91,10 @@ interface SampleEntry {
   meanings: string[];
   examples: string[];
   aliases?: string[];
+  synonyms?: string[];
+  antonyms?: string[];
+  word_family?: string[];
+  phrases?: string[];
   lang_pair: string;
 }
 
@@ -234,11 +242,26 @@ export const api = {
         meanings: e.meanings,
         examples: e.examples,
         aliases: e.aliases ?? [],
+        synonyms: e.synonyms ?? [],
+        antonyms: e.antonyms ?? [],
+        wordFamily: e.word_family ?? [],
+        phrases: e.phrases ?? [],
         langPair: e.lang_pair,
         isFavorite: favorites.some((f) => f.packId === packId && f.entryId === entryId),
       };
     }
     return invoke("get_entry", { packId, entryId });
+  },
+  async wordOfDay(language: LanguageCode = "all"): Promise<EntryDetail | null> {
+    if (!isTauri) {
+      const all = await webEntries();
+      const pool = all.filter((x) => matchesLanguage(x.e.lang_pair, language));
+      if (!pool.length) return null;
+      const day = Math.floor(Date.now() / 86400000);
+      const pick = pool[day % pool.length];
+      return this.getEntry(pick.packId, pick.entryId);
+    }
+    return invoke("word_of_day", { language: language === "all" ? null : language });
   },
   async listPacks(): Promise<PackInfo[]> {
     if (!isTauri) return (await listWebPacks()).map((p) => p.info);
@@ -545,5 +568,72 @@ export const desktopApi = {
   },
   async setBubbleEnabled(enabled: boolean): Promise<void> {
     if (isTauri) return invoke("set_bubble_enabled", { enabled });
+  },
+};
+
+// ---------- Flashcard ôn lặp lại ----------
+export interface Flashcard {
+  id: number;
+  front: string;
+  back: string;
+  phonetic: string;
+  langPair: string;
+  example: string;
+  level: number;
+  dueAt: number;
+  lapses: number;
+  createdAt: number;
+}
+
+const REVIEW_DAYS = [1, 3, 7, 14, 30, 60];
+
+export const flashcardApi = {
+  async list(): Promise<Flashcard[]> {
+    if (!isTauri) return lsGet<Flashcard[]>("td-flashcards", []);
+    return invoke("list_flashcards");
+  },
+  async add(card: Omit<Flashcard, "id" | "level" | "dueAt" | "lapses" | "createdAt">): Promise<number> {
+    if (!isTauri) {
+      const cards = lsGet<Flashcard[]>("td-flashcards", []);
+      const existing = cards.find((c) => c.front === card.front && c.langPair === card.langPair);
+      if (existing) {
+        lsSet("td-flashcards", cards.map((c) => (c.id === existing.id ? { ...c, ...card } : c)));
+        return existing.id;
+      }
+      const id = Date.now();
+      lsSet("td-flashcards", [
+        { ...card, id, level: 0, dueAt: Math.floor(id / 1000), lapses: 0, createdAt: Math.floor(id / 1000) },
+        ...cards,
+      ]);
+      return id;
+    }
+    return invoke("add_flashcard", {
+      front: card.front,
+      back: card.back,
+      phonetic: card.phonetic,
+      langPair: card.langPair,
+      example: card.example,
+    });
+  },
+  async review(id: number, remembered: boolean): Promise<void> {
+    if (!isTauri) {
+      const now = Math.floor(Date.now() / 1000);
+      lsSet(
+        "td-flashcards",
+        lsGet<Flashcard[]>("td-flashcards", []).map((c) => {
+          if (c.id !== id) return c;
+          if (!remembered) return { ...c, level: 0, dueAt: now + 600, lapses: c.lapses + 1 };
+          const level = Math.min(c.level + 1, REVIEW_DAYS.length);
+          return { ...c, level, dueAt: now + REVIEW_DAYS[level - 1] * 86400 };
+        }),
+      );
+      return;
+    }
+    return invoke("review_flashcard", { id, remembered });
+  },
+  async remove(id: number): Promise<void> {
+    if (!isTauri)
+      return lsSet("td-flashcards", lsGet<Flashcard[]>("td-flashcards", []).filter((c) => c.id !== id));
+    return invoke("delete_flashcard", { id });
   },
 };

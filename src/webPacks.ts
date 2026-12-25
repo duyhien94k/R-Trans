@@ -10,6 +10,10 @@ export interface WebEntry {
   meanings: string[];
   examples: string[];
   aliases?: string[];
+  synonyms?: string[];
+  antonyms?: string[];
+  word_family?: string[];
+  phrases?: string[];
   lang_pair: string;
 }
 

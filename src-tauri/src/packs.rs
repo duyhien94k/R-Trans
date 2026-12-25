@@ -16,8 +16,9 @@ use std::path::{Path, PathBuf};
 
 /// Schema pack hiện tại. v2 thêm `aliases_json` + bảng `entry_aliases`
 /// (pinyin/kana/romaji/romanization/chính tả biến thể tra được như từ chính).
-/// App vẫn đọc pack v1 cũ.
-pub const SCHEMA_VERSION: i64 = 2;
+/// v3 thêm `related_json` (đồng nghĩa/trái nghĩa/họ từ/cụm thành ngữ).
+/// App vẫn đọc pack v1/v2 cũ.
+pub const SCHEMA_VERSION: i64 = 3;
 const MAX_DOWNLOAD_BYTES: u64 = 500 * 1024 * 1024;
 
 pub const PACK_SCHEMA: &str = "
@@ -31,6 +32,7 @@ CREATE TABLE entries (
     meanings_json TEXT NOT NULL DEFAULT '[]',
     examples_json TEXT NOT NULL DEFAULT '[]',
     aliases_json TEXT NOT NULL DEFAULT '[]',
+    related_json TEXT NOT NULL DEFAULT '{}',
     lang_pair TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX idx_entries_norm ON entries(headword_norm);
@@ -441,6 +443,12 @@ pub fn seed_sample_pack(data_dir: &Path, jsonl: &str) -> Result<(), String> {
             if headword.is_empty() {
                 continue;
             }
+            let related = serde_json::json!({
+                "synonyms": v["synonyms"].clone(),
+                "antonyms": v["antonyms"].clone(),
+                "word_family": v["word_family"].clone(),
+                "phrases": v["phrases"].clone(),
+            });
             let meanings = v["meanings"].clone();
             let examples = v["examples"].clone();
             let aliases = v["aliases"].clone();
@@ -455,8 +463,8 @@ pub fn seed_sample_pack(data_dir: &Path, jsonl: &str) -> Result<(), String> {
                 .unwrap_or_default();
             tx.execute(
                 "INSERT INTO entries(headword, headword_norm, phonetic, pos,\
-                 meanings_json, examples_json, aliases_json, lang_pair) \
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+                 meanings_json, examples_json, aliases_json, related_json, lang_pair) \
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
                 rusqlite::params![
                     headword,
                     normalize(headword),
@@ -465,6 +473,7 @@ pub fn seed_sample_pack(data_dir: &Path, jsonl: &str) -> Result<(), String> {
                     meanings.to_string(),
                     examples.to_string(),
                     serde_json::to_string(&alias_list).unwrap_or_else(|_| "[]".to_string()),
+                    related.to_string(),
                     v["lang_pair"].as_str().unwrap_or_default(),
                 ],
             )

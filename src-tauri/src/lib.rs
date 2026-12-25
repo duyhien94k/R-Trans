@@ -10,7 +10,8 @@ mod user;
 mod windows_sel;
 
 use models::{
-    DesktopSettings, EntryDetail, EntrySummary, FavoriteItem, HistoryItem, PackInfo, QuickPayload,
+    DesktopSettings, EntryDetail, EntrySummary, FavoriteItem, Flashcard, HistoryItem, PackInfo,
+    QuickPayload,
     RemotePack, TranslateConfig, TranslateResult, WordbookItem,
 };
 use rusqlite::Connection;
@@ -262,6 +263,51 @@ fn delete_wordbook(state: State<'_, AppState>, id: i64) -> Result<(), String> {
 
 
 #[tauri::command]
+fn word_of_day(
+    state: State<'_, AppState>,
+    language: Option<String>,
+) -> Result<Option<EntryDetail>, String> {
+    let day_seed = user::now_secs() / 86400;
+    let mut entry = search::word_of_day(&state.data_dir, language.as_deref(), day_seed)?;
+    if let Some(e) = entry.as_mut() {
+        let conn = state.user_db()?;
+        e.is_favorite = user::is_favorite(&conn, &e.pack_id, e.entry_id);
+    }
+    Ok(entry)
+}
+
+#[tauri::command]
+fn add_flashcard(
+    state: State<'_, AppState>,
+    front: String,
+    back: String,
+    phonetic: String,
+    lang_pair: String,
+    example: String,
+) -> Result<i64, String> {
+    let conn = state.user_db()?;
+    user::add_flashcard(&conn, &front, &back, &phonetic, &lang_pair, &example)
+}
+
+#[tauri::command]
+fn list_flashcards(state: State<'_, AppState>) -> Result<Vec<Flashcard>, String> {
+    let conn = state.user_db()?;
+    user::list_flashcards(&conn)
+}
+
+#[tauri::command]
+fn review_flashcard(state: State<'_, AppState>, id: i64, remembered: bool) -> Result<(), String> {
+    let conn = state.user_db()?;
+    user::review_flashcard(&conn, id, remembered)
+}
+
+#[tauri::command]
+fn delete_flashcard(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    let conn = state.user_db()?;
+    user::delete_flashcard(&conn, id)
+}
+
+#[tauri::command]
 fn get_desktop_settings(app: tauri::AppHandle) -> DesktopSettings {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
@@ -472,7 +518,8 @@ fn run_inner() {
                     "CREATE TABLE IF NOT EXISTS history (pack_id TEXT NOT NULL, entry_id INTEGER NOT NULL, headword TEXT NOT NULL, searched_at INTEGER NOT NULL, PRIMARY KEY (pack_id, entry_id));
                      CREATE TABLE IF NOT EXISTS favorites (pack_id TEXT NOT NULL, entry_id INTEGER NOT NULL, headword TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (pack_id, entry_id));
                      CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-                     CREATE TABLE IF NOT EXISTS wordbook (id INTEGER PRIMARY KEY AUTOINCREMENT, source_text TEXT NOT NULL, translated TEXT NOT NULL, source_lang TEXT NOT NULL, target_lang TEXT NOT NULL, origin TEXT NOT NULL, created_at INTEGER NOT NULL);",
+                     CREATE TABLE IF NOT EXISTS wordbook (id INTEGER PRIMARY KEY AUTOINCREMENT, source_text TEXT NOT NULL, translated TEXT NOT NULL, source_lang TEXT NOT NULL, target_lang TEXT NOT NULL, origin TEXT NOT NULL, created_at INTEGER NOT NULL);
+                     CREATE TABLE IF NOT EXISTS flashcards (id INTEGER PRIMARY KEY AUTOINCREMENT, front TEXT NOT NULL, back TEXT NOT NULL, phonetic TEXT NOT NULL DEFAULT '', lang_pair TEXT NOT NULL DEFAULT '', example TEXT NOT NULL DEFAULT '', level INTEGER NOT NULL DEFAULT 0, due_at INTEGER NOT NULL DEFAULT 0, lapses INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, UNIQUE(front, lang_pair));",
                 );
                 conn
             });
@@ -519,6 +566,11 @@ fn run_inner() {
             save_wordbook,
             list_wordbook,
             delete_wordbook,
+            word_of_day,
+            add_flashcard,
+            list_flashcards,
+            review_flashcard,
+            delete_flashcard,
             get_desktop_settings,
             set_desktop_settings,
             get_pending_quick,

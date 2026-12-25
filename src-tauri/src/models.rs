@@ -26,6 +26,16 @@ pub struct EntryDetail {
     /// chính tả Anh-Anh/Anh-Mỹ, giản thể/phồn thể...
     #[serde(default)]
     pub aliases: Vec<String>,
+    /// Đồng nghĩa / trái nghĩa / họ từ / cụm từ-thành ngữ (pack schema v3,
+    /// cột related_json; pack cũ trả danh sách rỗng).
+    #[serde(default)]
+    pub synonyms: Vec<String>,
+    #[serde(default)]
+    pub antonyms: Vec<String>,
+    #[serde(default)]
+    pub word_family: Vec<String>,
+    #[serde(default)]
+    pub phrases: Vec<String>,
     pub lang_pair: String,
     pub is_favorite: bool,
 }
@@ -150,4 +160,21 @@ pub struct QuickPayload {
     /// "uia" | "clipboard" | "manual"
     pub source: String,
     pub notice: Option<String>,
+}
+
+/// Thẻ flashcard ôn lặp lại (lưu trong user.db, không phụ thuộc pack).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Flashcard {
+    pub id: i64,
+    pub front: String,
+    pub back: String,
+    pub phonetic: String,
+    pub lang_pair: String,
+    pub example: String,
+    /// 0 = mới; bậc ôn: 1,3,7,14,30,60 ngày.
+    pub level: i64,
+    pub due_at: i64,
+    pub lapses: i64,
+    pub created_at: i64,
 }

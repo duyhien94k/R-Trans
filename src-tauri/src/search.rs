@@ -42,15 +42,15 @@ fn has_alias_table(conn: &Connection) -> bool {
     .unwrap_or(false)
 }
 
-fn has_aliases_column(conn: &Connection) -> bool {
+fn has_column(conn: &Connection, column: &str) -> bool {
     let Ok(mut stmt) = conn.prepare("PRAGMA table_info(entries)") else {
         return false;
     };
     let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(1)) else {
         return false;
     };
-    let found = rows.flatten().any(|name| name == "aliases_json");
-    found
+    let names: Vec<String> = rows.flatten().collect();
+    names.iter().any(|name| name == column)
 }
 
 /// Điều kiện khớp từ khoá trên headword (+ alias nếu pack v2).
@@ -296,15 +296,21 @@ pub fn get_entry(
         return Ok(None);
     }
     let conn = open_pack_readonly(&db_path)?;
-    // Pack v1 không có aliases_json -> trả danh sách rỗng.
-    let aliases_expr = if has_aliases_column(&conn) {
+    // Pack v1 không có aliases_json, pack v1/v2 không có related_json
+    // -> trả rỗng, giao diện tự ẩn phần không có dữ liệu.
+    let aliases_expr = if has_column(&conn, "aliases_json") {
         "aliases_json"
     } else {
         "'[]'"
     };
+    let related_expr = if has_column(&conn, "related_json") {
+        "related_json"
+    } else {
+        "'{}'"
+    };
     let row = conn.query_row(
         &format!(
-            "SELECT headword, phonetic, pos, meanings_json, examples_json, lang_pair, {aliases_expr}
+            "SELECT headword, phonetic, pos, meanings_json, examples_json, lang_pair, {aliases_expr}, {related_expr}
              FROM entries WHERE id = ?1"
         ),
         params![entry_id],
@@ -317,11 +323,33 @@ pub fn get_entry(
                 r.get::<_, String>(4)?,
                 r.get::<_, String>(5)?,
                 r.get::<_, String>(6)?,
+                r.get::<_, String>(7)?,
             ))
         },
     );
     match row {
-        Ok((headword, phonetic, pos, meanings_json, examples_json, lang_pair, aliases_json)) => {
+        Ok((
+            headword,
+            phonetic,
+            pos,
+            meanings_json,
+            examples_json,
+            lang_pair,
+            aliases_json,
+            related_json,
+        )) => {
+            let related: serde_json::Value =
+                serde_json::from_str(&related_json).unwrap_or_default();
+            let related_list = |key: &str| -> Vec<String> {
+                related[key]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            };
             Ok(Some(EntryDetail {
                 pack_id: pack_id.to_string(),
                 entry_id,
@@ -331,6 +359,10 @@ pub fn get_entry(
                 meanings: serde_json::from_str(&meanings_json).unwrap_or_default(),
                 examples: serde_json::from_str(&examples_json).unwrap_or_default(),
                 aliases: serde_json::from_str(&aliases_json).unwrap_or_default(),
+                synonyms: related_list("synonyms"),
+                antonyms: related_list("antonyms"),
+                word_family: related_list("word_family"),
+                phrases: related_list("phrases"),
                 lang_pair,
                 is_favorite: false, // lib.rs điền từ user.db
             }))
@@ -338,6 +370,45 @@ pub fn get_entry(
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
         Err(e) => Err(e.to_string()),
     }
+}
+
+/// Từ của ngày: chọn ổn định theo ngày (UTC) từ các gói đã cài,
+/// ưu tiên chiều ngoại ngữ -> Việt của nhóm ngôn ngữ đang chọn.
+pub fn word_of_day(
+    data_dir: &Path,
+    language: Option<&str>,
+    day_seed: i64,
+) -> Result<Option<EntryDetail>, String> {
+    let (pair_a, pair_b) = lang_pairs_for(language);
+    let mut candidates: Vec<(String, i64)> = Vec::new();
+    for pack in list_installed(data_dir) {
+        let Ok(db_path) = pack_db_path(data_dir, &pack.id) else {
+            continue;
+        };
+        let Ok(conn) = open_pack_readonly(&db_path) else {
+            continue;
+        };
+        let mut stmt = match conn.prepare(
+            "SELECT id FROM entries WHERE (?1 = '' OR lang_pair = ?1 OR lang_pair = ?2)
+             ORDER BY id",
+        ) {
+            Ok(stmt) => stmt,
+            Err(_) => continue,
+        };
+        let ids: Vec<i64> = match stmt.query_map(params![pair_a, pair_b], |r| r.get::<_, i64>(0)) {
+            Ok(rows) => rows.flatten().collect(),
+            Err(_) => Vec::new(),
+        };
+        for id in ids {
+            candidates.push((pack.id.clone(), id));
+        }
+    }
+    if candidates.is_empty() {
+        return Ok(None);
+    }
+    let idx = (day_seed.rem_euclid(candidates.len() as i64)) as usize;
+    let (pack_id, entry_id) = &candidates[idx];
+    get_entry(data_dir, pack_id, *entry_id)
 }
 
 #[cfg(test)]

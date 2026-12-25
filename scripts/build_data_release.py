@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Đóng 10 pack mẫu + manifest.json cho release dữ liệu cố định `data`.
 
-Đọc data/sample-multilingual.jsonl (127 mục tự viết), tách theo lang_pair
+Đọc data/sample-multilingual.jsonl (mục tự viết), tách theo lang_pair
 thành 10 pack (en-GB↔vi, en-US↔vi, zh↔vi, ja↔vi, ko↔vi), đóng từng pack
 bằng scripts/build_pack.py, rồi tạo manifest.json mà app đọc để tải pack
 theo nhu cầu (sha256 là của file .zip tải về).
@@ -56,7 +56,7 @@ def sha256_of(path: Path) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--input", default=str(ROOT / "data" / "sample-multilingual.jsonl"))
-    ap.add_argument("--version", default="0.1.0", help="Phiên bản pack mẫu")
+    ap.add_argument("--version", default="0.2.0", help="Phiên bản pack mẫu")
     ap.add_argument("--out", default=str(ROOT / "data" / "release"))
     ap.add_argument(
         "--base-url",

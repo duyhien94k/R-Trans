@@ -4,7 +4,8 @@
 Chỉ dùng Python stdlib. Đầu vào JSONL, mỗi dòng một mục từ:
   {"headword": "...", "phonetic": "...", "pos": "...",
    "meanings": ["..."], "examples": ["..."], "aliases": ["..."],
-   "lang_pair": "en-US-vi"}
+   "synonyms": ["..."], "antonyms": ["..."], "word_family": ["..."],
+   "phrases": ["..."], "lang_pair": "en-US-vi"}
 
 `aliases` = dạng viết khác / cách đọc tra được như từ chính:
 pinyin (ni hao), kana + romaji (じしょ, jisho), romanization (sajeon),
@@ -31,7 +32,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def normalize(text: str) -> str:
@@ -58,6 +59,7 @@ CREATE TABLE entries (
     meanings_json TEXT NOT NULL DEFAULT '[]',
     examples_json TEXT NOT NULL DEFAULT '[]',
     aliases_json TEXT NOT NULL DEFAULT '[]',
+    related_json TEXT NOT NULL DEFAULT '{}',
     lang_pair TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX idx_entries_norm ON entries(headword_norm);
@@ -89,6 +91,10 @@ def load_entries(path: Path):
             meanings = [str(m) for m in obj.get("meanings", [])]
             examples = [str(m) for m in obj.get("examples", [])]
             aliases = [str(a).strip() for a in obj.get("aliases", []) if str(a).strip()]
+            related = {
+                key: [str(x).strip() for x in obj.get(key, []) if str(x).strip()]
+                for key in ("synonyms", "antonyms", "word_family", "phrases")
+            }
             entries.append(
                 {
                     "headword": headword,
@@ -97,6 +103,7 @@ def load_entries(path: Path):
                     "meanings": meanings,
                     "examples": examples,
                     "aliases": aliases,
+                    "related": related,
                     "lang_pair": str(obj.get("lang_pair", "")),
                 }
             )
@@ -118,8 +125,8 @@ def build_db(entries, meta: dict, db_path: Path) -> None:
         for e in entries:
             cur = conn.execute(
                 "INSERT INTO entries(headword, headword_norm, phonetic, pos,"
-                " meanings_json, examples_json, aliases_json, lang_pair)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                " meanings_json, examples_json, aliases_json, related_json, lang_pair)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     e["headword"],
                     normalize(e["headword"]),
@@ -128,6 +135,7 @@ def build_db(entries, meta: dict, db_path: Path) -> None:
                     json.dumps(e["meanings"], ensure_ascii=False),
                     json.dumps(e["examples"], ensure_ascii=False),
                     json.dumps(e["aliases"], ensure_ascii=False),
+                    json.dumps(e["related"], ensure_ascii=False),
                     e["lang_pair"] or meta["lang_pair"],
                 ),
             )

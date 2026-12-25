@@ -1,6 +1,6 @@
 [package]
 name = "tu-dien-offline"
-version = "0.6.1"
+version = "0.7.0"
 description = "Từ Điển Offline — tra cứu từ điển PC + mobile, dữ liệu offline theo gói"
 authors = ["Lily"]
 edition = "2021"
