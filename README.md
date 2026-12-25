@@ -14,11 +14,11 @@ dùng bật, và giao diện ghi rõ kết quả đến từ nguồn offline hay
 mỗi ngôn ngữ tra **hai chiều với tiếng Việt**, chọn nhanh bằng hàng nút ngôn ngữ trên màn hình
 tra cứu (app nhớ lựa chọn). Tổng cộng 10 gói dữ liệu tải riêng, không cần tải hết.
 
-> ⚠️ **Trạng thái MVP:** app kèm sẵn **gói mẫu 127 mục tự viết**
-> (`data/sample-multilingual.jsonl`) đủ 5 nhóm ngôn ngữ để test giao diện/tra cứu ngay lần
-> đầu mở. Đây **không phải từ điển đầy đủ**. Nguồn dữ liệu thật cho từng gói xem
-> `DATA_SOURCES.md`; pack đầy đủ đóng riêng rồi tải về máy qua manifest.
-
+> ⚠️ **Trạng thái MVP:** app **không đóng gói sẵn dữ liệu** để nhẹ máy. Dữ liệu mẫu
+> 127 mục tự viết (`data/sample-multilingual.jsonl`) được tách thành **10 pack mẫu**
+> đăng trên release `data` của GitHub — cần ngôn ngữ nào thì tải pack đó về máy.
+> Pack mẫu chỉ để thử luồng tải/cài/tra offline, **không phải từ điển đầy đủ**.
+> Nguồn dữ liệu thật cho từng gói xem `DATA_SOURCES.md`.
 ## Tính năng
 
 - Tra cứu offline: khớp chính xác → tiền tố → chứa trong từ → tìm trong nghĩa/ví dụ (FTS5),
@@ -36,7 +36,8 @@ tra cứu (app nhớ lựa chọn). Tổng cộng 10 gói dữ liệu tải riê
 - **Tab Dịch (P1, v0.4.0):** dán/nhập văn bản, tự nhận diện nguồn theo script
   (chọn tay được), đích Anh-Anh/Anh-Mỹ/Trung/Nhật/Hàn/Việt; từ/cụm khớp từ điển
   dịch **offline**, còn lại dịch **online** qua Google (endpoint web không chính
-  thức, chia đoạn, báo rõ lỗi 429) hoặc OpenAI-compatible (preset
+  thức, chia đoạn; Google 429/lỗi mạng thì tự dự phòng MyMemory miễn phí không
+  cần khóa, nhãn kết quả ghi rõ nhà cung cấp thật) hoặc OpenAI-compatible (preset
   OpenAI/Gemini/DeepSeek/OpenRouter/Groq/Ollama/LM Studio/tùy chỉnh, chỉ HTTPS
   trừ localhost, giữ xuống dòng/liên kết/mã nguồn). Kết quả ghi nhãn
   Offline/Online + nhà cung cấp; sao chép, đọc phát âm, lưu sổ từ. Khóa API lưu
@@ -107,10 +108,13 @@ App đọc một file JSON manifest (host ở GitHub Releases hoặc server bấ
 }
 ```
 
-URL manifest mặc định trong app hiện là **placeholder**
-(`https://github.com/duyhien94k/Tu-Dien-Offline/releases/latest/download/manifest.json`) —
-đổi được ngay trong màn **Gói dữ liệu** khi có nguồn thật. `sha256` trong manifest là của
+URL manifest mặc định trong app là release dữ liệu cố định
+`https://github.com/duyhien94k/R-Trans/releases/download/data/manifest.json`
+(đổi được trong màn **Gói dữ liệu**). `sha256` trong manifest là của
 **file tải về** (.zip hoặc .db); app kiểm khớp mới cài.
+CI (job `data` trong `.github/workflows/build.yml`) tự đóng 10 pack mẫu bằng
+`scripts/build_data_release.py` và đăng manifest + pack lên release `data` mỗi lần
+push `main` — sau này chỉ cần push dữ liệu/code.
 
 ### Tự đóng gói dữ liệu
 

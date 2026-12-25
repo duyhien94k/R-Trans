@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Đóng 10 pack mẫu + manifest.json cho release dữ liệu cố định `data`.
+
+Đọc data/sample-multilingual.jsonl (127 mục tự viết), tách theo lang_pair
+thành 10 pack (en-GB↔vi, en-US↔vi, zh↔vi, ja↔vi, ko↔vi), đóng từng pack
+bằng scripts/build_pack.py, rồi tạo manifest.json mà app đọc để tải pack
+theo nhu cầu (sha256 là của file .zip tải về).
+
+Kết quả trong --out (mặc định data/release):
+  manifest.json + <pack-id>-<version>.zip (10 file)
+để đăng lên GitHub Release tag `data`:
+  https://github.com/duyhien94k/R-Trans/releases/download/data/manifest.json
+
+LƯU Ý: đây là pack MẪU chỉ để thử luồng tải/cài/tra offline. Dữ liệu đầy đủ
+(FVDP/CVDICT/JMdict/KRDICT) đóng gói sau theo DATA_SOURCES.md, kiểm tra
+giấy phép trước khi phân phối.
+"""
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+import tempfile
+from collections import OrderedDict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+RELEASE_TAG = "data"
+BASE_URL = f"https://github.com/duyhien94k/R-Trans/releases/download/{RELEASE_TAG}"
+
+# lang_pair -> (pack id, tên hiển thị)
+PACKS = OrderedDict(
+    [
+        ("en-GB-vi", ("en-gb-vi", "Anh-Anh → Việt (mẫu)")),
+        ("vi-en-GB", ("vi-en-gb", "Việt → Anh-Anh (mẫu)")),
+        ("en-US-vi", ("en-us-vi", "Anh-Mỹ → Việt (mẫu)")),
+        ("vi-en-US", ("vi-en-us", "Việt → Anh-Mỹ (mẫu)")),
+        ("zh-vi", ("zh-vi", "Trung → Việt (mẫu)")),
+        ("vi-zh", ("vi-zh", "Việt → Trung (mẫu)")),
+        ("ja-vi", ("ja-vi", "Nhật → Việt (mẫu)")),
+        ("vi-ja", ("vi-ja", "Việt → Nhật (mẫu)")),
+        ("ko-vi", ("ko-vi", "Hàn → Việt (mẫu)")),
+        ("vi-ko", ("vi-ko", "Việt → Hàn (mẫu)")),
+    ]
+)
+
+
+def sha256_of(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--input", default=str(ROOT / "data" / "sample-multilingual.jsonl"))
+    ap.add_argument("--version", default="0.1.0", help="Phiên bản pack mẫu")
+    ap.add_argument("--out", default=str(ROOT / "data" / "release"))
+    args = ap.parse_args()
+
+    grouped: dict[str, list[str]] = {pair: [] for pair in PACKS}
+    with Path(args.input).open(encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            pair = json.loads(line).get("lang_pair", "")
+            if pair not in grouped:
+                sys.exit(f"lang_pair lạ trong dữ liệu mẫu: {pair!r}")
+            grouped[pair].append(line)
+
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    manifest_packs = []
+    total = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = Path(tmp)
+        for pair, (pack_id, name) in PACKS.items():
+            lines = grouped[pair]
+            if not lines:
+                sys.exit(f"Không có mục nào cho {pair}")
+            total += len(lines)
+            jsonl = tmp_dir / f"{pack_id}.jsonl"
+            jsonl.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            pack_out = tmp_dir / pack_id
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts" / "build_pack.py"),
+                    str(jsonl),
+                    "--id", pack_id,
+                    "--name", name,
+                    "--lang-pair", pair,
+                    "--version", args.version,
+                    "--out", str(pack_out),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            zip_name = f"{pack_id}-{args.version}.zip"
+            zip_src = pack_out / zip_name
+            zip_dst = out_dir / zip_name
+            zip_dst.write_bytes(zip_src.read_bytes())
+            manifest_packs.append(
+                {
+                    "id": pack_id,
+                    "name": name,
+                    "langPair": pair,
+                    "version": args.version,
+                    "entryCount": len(lines),
+                    "sizeBytes": zip_dst.stat().st_size,
+                    "url": f"{BASE_URL}/{zip_name}",
+                    "sha256": sha256_of(zip_dst),
+                }
+            )
+            print(f"OK {pack_id}: {len(lines)} mục, {zip_dst.stat().st_size} bytes")
+
+    manifest = {"packs": manifest_packs}
+    manifest_path = out_dir / "manifest.json"
+    manifest_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(f"OK manifest: {len(manifest_packs)} pack, tổng {total} mục -> {manifest_path}")
+    print(f"URL sau khi đăng release '{RELEASE_TAG}': {BASE_URL}/manifest.json")
+
+
+if __name__ == "__main__":
+    main()

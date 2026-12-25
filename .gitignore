@@ -18,6 +18,7 @@ src-tauri/gen/apple/build/
 
 # Generated sample pack artifacts (regenerate with scripts/build_pack.py)
 data/out/
+data/release/
 
 # Secrets / signing — never commit
 *.jks

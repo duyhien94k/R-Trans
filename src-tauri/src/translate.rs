@@ -167,11 +167,7 @@ async fn google_translate(text: &str, source: &str, target: &str) -> Result<Stri
             .await
             .map_err(|e| format!("Không gọi được Google Dịch: {e}"))?;
         if resp.status().as_u16() == 429 {
-            return Err(
-                "Google Dịch đang giới hạn tần suất (429). Chờ một lúc rồi thử lại, \
-                 hoặc chuyển sang nhà cung cấp OpenAI-compatible trong Cài đặt dịch."
-                    .to_string(),
-            );
+            return Err("Google Dịch đang giới hạn tần suất (429).".to_string());
         }
         if !resp.status().is_success() {
             return Err(format!("Google Dịch trả lỗi HTTP {}", resp.status()));
@@ -195,6 +191,77 @@ async fn google_translate(text: &str, source: &str, target: &str) -> Result<Stri
         out.push_str(&piece);
     }
     Ok(out)
+}
+
+
+/// Dự phòng MyMemory: miễn phí, không cần khóa. Giới hạn ~500 ký tự/lần
+/// gọi ẩn danh nên chia đoạn 450 ký tự.
+async fn mymemory_translate(text: &str, source: &str, target: &str) -> Result<String, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let langpair = format!("{}|{}", online_code(source), online_code(target));
+    let mut out = String::new();
+    for chunk in chunk_text(text, 450) {
+        if chunk.trim().is_empty() {
+            out.push_str(&chunk);
+            continue;
+        }
+        let resp = client
+            .get("https://api.mymemory.translated.net/get")
+            .query(&[("q", chunk.as_str()), ("langpair", langpair.as_str())])
+            .header("User-Agent", "Mozilla/5.0")
+            .send()
+            .await
+            .map_err(|e| format!("Không gọi được MyMemory: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!("MyMemory trả lỗi HTTP {}", resp.status()));
+        }
+        let value: Value = resp
+            .json()
+            .await
+            .map_err(|e| format!("Không đọc được phản hồi MyMemory: {e}"))?;
+        let piece = value
+            .pointer("/responseData/translatedText")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        if piece.is_empty() || piece.to_uppercase().contains("QUERY LENGTH LIMIT") {
+            return Err("MyMemory trả kết quả rỗng/giới hạn độ dài.".to_string());
+        }
+        out.push_str(&piece);
+    }
+    Ok(out)
+}
+
+/// Mặc định Google; 429/lỗi mạng thì chờ ngắn thử lại Google một lần,
+/// vẫn lỗi thì tự chuyển MyMemory để không thành ngõ cụt.
+/// Trả kèm nhãn nhà cung cấp thật đã dùng.
+async fn google_with_fallback(
+    text: &str,
+    source: &str,
+    target: &str,
+) -> Result<(String, String), String> {
+    match google_translate(text, source, target).await {
+        Ok(out) => Ok((out, "Google Dịch (online)".to_string())),
+        Err(first) => {
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            match google_translate(text, source, target).await {
+                Ok(out) => Ok((out, "Google Dịch (online)".to_string())),
+                Err(_) => match mymemory_translate(text, source, target).await {
+                    Ok(out) => Ok((
+                        out,
+                        "MyMemory (online, dự phòng khi Google lỗi)".to_string(),
+                    )),
+                    Err(mm) => Err(format!(
+                        "{first} Dự phòng MyMemory cũng lỗi: {mm} Kiểm tra mạng rồi thử lại, \
+                         hoặc bấm nút Cài đặt ở tab Dịch để đổi nhà cung cấp."
+                    )),
+                },
+            }
+        }
+    }
 }
 
 pub fn validate_base_url(url: &str) -> Result<String, String> {
@@ -333,10 +400,7 @@ pub async fn translate(
             format!("OpenAI-compatible · {}", config.model.trim()),
         )
     } else {
-        (
-            google_translate(trimmed, &source_lang, target).await?,
-            "Google Dịch (online)".to_string(),
-        )
+        google_with_fallback(trimmed, &source_lang, target).await?
     };
     Ok(TranslateResult {
         translated,
@@ -356,8 +420,8 @@ pub async fn test_connection(
         let out = openai_translate("hello", "en-US", "vi", config, api_key).await?;
         Ok(format!("Kết nối OK — dịch thử \"hello\" → \"{out}\""))
     } else {
-        let out = google_translate("hello", "en-US", "vi").await?;
-        Ok(format!("Kết nối OK — dịch thử \"hello\" → \"{out}\""))
+        let (out, label) = google_with_fallback("hello", "en-US", "vi").await?;
+        Ok(format!("Kết nối OK ({label}) — dịch thử \"hello\" → \"{out}\""))
     }
 }
 

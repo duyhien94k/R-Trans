@@ -18,6 +18,7 @@ import {
 import {
   api,
   DEFAULT_MANIFEST_URL,
+  OLD_MANIFEST_URL,
   isTauri,
   type EntryDetail,
   type EntrySummary,
@@ -137,7 +138,8 @@ function MainApp() {
       document.documentElement.classList.toggle("dark", isDark);
     });
     api.getSetting("manifest_url").then((u) => {
-      if (u) setManifestUrl(u);
+      // Di trú URL placeholder cũ sang release dữ liệu cố định.
+      if (u && u !== OLD_MANIFEST_URL) setManifestUrl(u);
     });
     api.getSetting("language").then((saved) => {
       if (isLanguageCode(saved)) setLanguage(saved);
@@ -726,7 +728,7 @@ function MainApp() {
                       }`}
                     >
                       {hasFullPack
-                        ? "Đã cài gói đầy đủ"
+                        ? "Đã cài gói"
                         : hasSample
                           ? "Có dữ liệu mẫu"
                           : "Chưa cài"}
@@ -741,8 +743,8 @@ function MainApp() {
             <h2 className="font-bold">Tải gói dữ liệu về máy</h2>
             <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
               App đọc file manifest JSON (danh sách gói + link tải + SHA-256), tải gói về,
-              kiểm tra SHA-256 rồi mới cài vào máy để dùng offline. Đổi URL khi có nguồn dữ
-              liệu thật.
+              kiểm tra SHA-256 rồi mới cài vào máy để dùng offline. Các gói hiện tại là
+              gói mẫu nhỏ để thử luồng tải; dữ liệu đầy đủ sẽ bổ sung sau.
             </p>
             <label className="mt-3 block text-xs font-semibold uppercase tracking-wide text-stone-500">
               URL manifest

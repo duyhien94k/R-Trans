@@ -106,7 +106,7 @@ jobs:
           if [ ! -d src-tauri/gen/android ]; then
             npm run tauri android init
           fi
-      - name: Build APK (debug, chưa ký release)
+      - name: Build APK (release, strip symbol, ký debug cho preview)
         env:
           # Máy Android mới page-size 16K: native lib phải align 16K.
           # Chỉ build aarch64 (máy Lily): cờ page-size 16K có thể làm
@@ -114,7 +114,8 @@ jobs:
           RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
         run: |
           set -o pipefail
-          npm run tauri android build -- --debug --apk --target aarch64 2>&1 | tee build-apk.log
+          npm run tauri android build -- --apk --target aarch64 2>&1 | tee build-apk.log
+          ls -lh $(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk')
       - name: Hiện cuối log build (khi fail)
         if: failure()
         run: |
@@ -148,8 +149,34 @@ jobs:
           cp "$APK" RTrans-preview.apk
           if ! gh release view preview >/dev/null 2>&1; then
             gh release create preview --prerelease \
-              --title "R-Trans preview (APK debug)" \
-              --notes "APK debug build tự động từ nhánh main. Cài thử trên Android 17; nếu máy báo khác chữ ký, gỡ bản cũ trước."
+              --title "R-Trans preview (APK release ký debug)" \
+              --notes "APK release (strip symbol) ký debug, build tự động từ nhánh main. Cài thử trên Android 17; nếu máy báo khác chữ ký, gỡ bản cũ trước."
           fi
           gh release upload preview RTrans-preview.apk --clobber
           echo "Đã đăng: https://github.com/duyhien94k/R-Trans/releases/download/preview/RTrans-preview.apk"
+
+  # Đóng 10 pack mẫu + manifest, đăng lên release cố định `data` để app
+  # tải theo nhu cầu: .../releases/download/data/manifest.json
+  # Pack mẫu chỉ thử luồng tải; dữ liệu đầy đủ đóng sau (DATA_SOURCES.md).
+  data:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Đóng pack mẫu + manifest
+        run: python3 scripts/build_data_release.py --out data/release
+      - name: Đăng pack + manifest lên release data
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          ls -lh data/release
+          if ! gh release view data >/dev/null 2>&1; then
+            gh release create data --prerelease \
+              --title "R-Trans data packs (mẫu)" \
+              --notes "Gói dữ liệu mẫu tải theo nhu cầu cho R-Trans. App đọc manifest.json tại đây, kiểm SHA-256 rồi cài pack. Dữ liệu đầy đủ sẽ bổ sung sau."
+          fi
+          gh release upload data data/release/manifest.json data/release/*.zip --clobber
+          echo "Manifest: https://github.com/duyhien94k/R-Trans/releases/download/data/manifest.json"

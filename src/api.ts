@@ -59,8 +59,11 @@ export interface FavoriteItem {
 export const isTauri =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-/** URL manifest mặc định — placeholder, đổi trong màn Gói dữ liệu khi có server/GitHub Releases thật. */
+/** URL manifest mặc định: release dữ liệu cố định `data` trên GitHub R-Trans. */
 export const DEFAULT_MANIFEST_URL =
+  "https://github.com/duyhien94k/R-Trans/releases/download/data/manifest.json";
+/** URL placeholder cũ (trỏ release latest = preview APK) để tự di trú. */
+export const OLD_MANIFEST_URL =
   "https://github.com/duyhien94k/R-Trans/releases/latest/download/manifest.json";
 
 // ---------- Fallback preview trình duyệt (dữ liệu mẫu trong bộ nhớ) ----------
@@ -352,20 +355,37 @@ async function previewTranslate(
   }
   if (config.provider === "openai")
     throw new Error("Preview trình duyệt chưa gọi OpenAI-compatible; dùng trong app PC/Android.");
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${onlineCode(sourceLang)}&tl=${onlineCode(target)}&dt=t&q=${encodeURIComponent(text)}`;
-  const resp = await fetch(url);
-  if (resp.status === 429) throw new Error("Google Dịch đang giới hạn tần suất (429).");
-  if (!resp.ok) throw new Error(`Google Dịch trả lỗi HTTP ${resp.status}`);
-  const data = (await resp.json()) as unknown[][];
-  const segments = (data[0] ?? []) as unknown[][];
-  const translated = segments.map((s) => String(s[0] ?? "")).join("");
-  return {
-    translated,
-    sourceLang,
-    targetLang: target,
-    origin: "online",
-    providerLabel: "Google Dịch (online)",
-  };
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${onlineCode(sourceLang)}&tl=${onlineCode(target)}&dt=t&q=${encodeURIComponent(text)}`;
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error(`Google Dịch trả lỗi HTTP ${resp.status}`);
+    const data = (await resp.json()) as unknown[][];
+    const segments = (data[0] ?? []) as unknown[][];
+    const translated = segments.map((s) => String(s[0] ?? "")).join("");
+    if (!translated) throw new Error("Google Dịch trả kết quả rỗng.");
+    return {
+      translated,
+      sourceLang,
+      targetLang: target,
+      origin: "online",
+      providerLabel: "Google Dịch (online)",
+    };
+  } catch {
+    // Dự phòng MyMemory (miễn phí, không cần khóa) khi Google 429/lỗi mạng.
+    const mm = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text.slice(0, 450))}&langpair=${onlineCode(sourceLang)}|${onlineCode(target)}`;
+    const resp = await fetch(mm);
+    if (!resp.ok) throw new Error("Google và MyMemory đều lỗi, kiểm tra mạng rồi thử lại.");
+    const data = (await resp.json()) as { responseData?: { translatedText?: string } };
+    const translated = data.responseData?.translatedText ?? "";
+    if (!translated) throw new Error("MyMemory trả kết quả rỗng.");
+    return {
+      translated,
+      sourceLang,
+      targetLang: target,
+      origin: "online",
+      providerLabel: "MyMemory (online, dự phòng khi Google lỗi)",
+    };
+  }
 }
 
 export const translateApi = {

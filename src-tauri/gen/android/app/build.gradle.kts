@@ -39,6 +39,10 @@ android {
             }
         }
         getByName("release") {
+            // Preview: ký debug key để cài thử được (chưa có keystore release).
+            // Lưu ý chữ ký debug trên CI đổi theo runner -> cài bản mới có
+            // thể phải gỡ bản cũ. Có keystore thật thì đổi signingConfig ở đây.
+            signingConfig = signingConfigs.getByName("debug")
             optimization {
                enable = true
             }

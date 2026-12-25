@@ -204,12 +204,12 @@ export default function TranslateTab({
             ))}
           </select>
           <button
-            className="shrink-0 rounded-lg p-2 hover:bg-stone-100 dark:hover:bg-stone-800"
+            className="flex shrink-0 items-center gap-1.5 rounded-lg bg-stone-100 px-3 py-2 text-sm font-medium hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700"
             onClick={() => setShowSettings(!showSettings)}
             aria-label="Cài đặt nhà cung cấp dịch"
             title="Cài đặt nhà cung cấp dịch"
           >
-            <Settings2 size={18} />
+            <Settings2 size={16} /> Cài đặt
           </button>
         </div>
 
@@ -321,7 +321,7 @@ export default function TranslateTab({
           >
             <option value="auto">Tự động — offline trước, thiếu thì Google</option>
             <option value="offline">Chỉ offline (từ điển trên máy)</option>
-            <option value="google">Google Dịch (online, không cần khóa)</option>
+            <option value="google">Google Dịch (online, không cần khóa; lỗi thì tự dự phòng MyMemory)</option>
             <option value="openai">OpenAI-compatible (khóa của bạn)</option>
           </select>
 
