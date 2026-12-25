@@ -133,7 +133,7 @@ class Store:
         self._by_head = {}  # headword.lower() -> [entry]; tránh quét O(n^2)
 
     def add(self, headword, pos="", meanings=(), examples=(), aliases=(),
-            phonetic="", phonetic_priority=0):
+            phonetic="", phonetic_priority=0, synonyms=(), antonyms=()):
         headword = clean(headword, 90)
         if not headword or "{" in headword or len(headword) > 90:
             return None
@@ -146,6 +146,7 @@ class Store:
         if e is None:
             e = {"headword": headword, "phonetic": "", "pos": pos,
                  "meanings": [], "examples": [], "aliases": [],
+                 "synonyms": [], "antonyms": [],
                  "lang_pair": self.lang_pair, "_phon_prio": -1}
             self.entries[key] = e
             self._by_head.setdefault(headword.lower(), []).append(e)
@@ -155,6 +156,14 @@ class Store:
         e["aliases"] = dedup(
             [a for a in e["aliases"] + list(aliases)
              if a and a.lower() != headword.lower()], MAX_ALIASES)
+        if synonyms:
+            e["synonyms"] = dedup(
+                [s for s in e["synonyms"] + list(synonyms)
+                 if s and s.lower() != headword.lower()], 12)
+        if antonyms:
+            e["antonyms"] = dedup(
+                [s for s in e["antonyms"] + list(antonyms)
+                 if s and s.lower() != headword.lower()], 12)
         if phonetic and phonetic_priority >= e["_phon_prio"]:
             e["phonetic"] = clean(phonetic, 80)
             e["_phon_prio"] = phonetic_priority
@@ -179,11 +188,14 @@ class Store:
                       key=lambda e: (e["headword"].lower(), e["pos"]))
         with path.open("w", encoding="utf-8") as f:
             for e in rows:
-                f.write(json.dumps(
-                    {k: e[k] for k in ("headword", "phonetic", "pos",
-                                       "meanings", "examples", "aliases",
-                                       "lang_pair")},
-                    ensure_ascii=False) + "\n")
+                obj = {k: e[k] for k in ("headword", "phonetic", "pos",
+                                         "meanings", "examples", "aliases",
+                                         "lang_pair")}
+                if e.get("synonyms"):
+                    obj["synonyms"] = e["synonyms"]
+                if e.get("antonyms"):
+                    obj["antonyms"] = e["antonyms"]
+                f.write(json.dumps(obj, ensure_ascii=False) + "\n")
         return len(rows), path.stat().st_size
 
 
