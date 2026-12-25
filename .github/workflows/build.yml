@@ -153,13 +153,36 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          # Cache Android cũ nghi hỏng sau khi thêm sherpa-onnx (build chết
+          # lặng ngay sau dòng NDK): đổi key để build sạch lại.
+          key: android-sherpa-v2
       - uses: actions/cache@v6
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('src-tauri/gen/android/**/*.gradle*', 'src-tauri/gen/android/**/gradle-wrapper.properties') }}
+          key: gradle-v2-${{ hashFiles('src-tauri/gen/android/**/*.gradle*', 'src-tauri/gen/android/**/gradle-wrapper.properties') }}
       - run: npm ci
+      # Build script sherpa-onnx-sys tự tải archive Android từ GitHub
+      # releases lúc cargo build; tải chập chờn làm build chết exit 101
+      # gần như không log (đã dính 2 lượt). Tải sẵn bằng curl có thử lại,
+      # cache theo phiên bản, trỏ SHERPA_ONNX_ARCHIVE_DIR cho build script.
+      - uses: actions/cache@v6
+        with:
+          path: .sherpa-archive
+          key: sherpa-android-2.0.4
+      - name: Tải sẵn thư viện sherpa-onnx cho Android
+        run: |
+          set -eu
+          mkdir -p .sherpa-archive
+          f=sherpa-onnx-v2.0.4-android.tar.bz2
+          if [ ! -s ".sherpa-archive/$f" ]; then
+            curl -fL --retry 8 --retry-delay 10 --retry-all-errors \
+              -o ".sherpa-archive/$f" \
+              "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/$f"
+          fi
+          ls -lh .sherpa-archive
+          echo "SHERPA_ONNX_ARCHIVE_DIR=$PWD/.sherpa-archive" >> "$GITHUB_ENV"
       - name: Khởi tạo Android project (nếu chưa có trong repo)
         run: |
           if [ ! -d src-tauri/gen/android ]; then
@@ -173,7 +196,14 @@ jobs:
           RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
         run: |
           set -o pipefail
-          npm run tauri android build -- --apk --target aarch64 2>&1 | tee build-apk.log
+          df -h . | tee build-apk.log
+          free -h | tee -a build-apk.log || true
+          # Thử lại một lần: build script sherpa-onnx tải thư viện sẵn từ
+          # GitHub, mạng chập chờn làm build chết lặng không log lỗi.
+          if ! npm run tauri android build -- --apk --target aarch64 --verbose 2>&1 | tee -a build-apk.log; then
+            echo "::warning::Build APK lần 1 fail, thử lại lần 2" | tee -a build-apk.log
+            npm run tauri android build -- --apk --target aarch64 --verbose 2>&1 | tee -a build-apk.log
+          fi
           ls -lh $(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk')
       - name: Hiện cuối log build (khi fail)
         if: failure()
@@ -240,6 +270,37 @@ jobs:
           fi
           gh release upload data data/release/manifest.json data/release/*.zip data/release/*.entries.json --clobber
           echo "Manifest: https://github.com/duyhien94k/R-Trans/releases/download/data/manifest.json"
+
+  # Đóng gói giọng offline thành zip tải thủ công như gói từ điển, đăng
+  # release cố định `voices`: mỗi gói một zip + voices-manifest.json.
+  # App nhập zip qua nút "Nhập gói giọng từ file zip", kiểm SHA-256.
+  voices:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: voices/cache
+          key: voice-models-v1
+      - name: Đóng zip gói giọng + manifest
+        run: python3 scripts/build_voice_release.py --out voices/release --cache voices/cache
+      - name: Đăng zip giọng lên release voices
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          ls -lh voices/release
+          if ! gh release view voices >/dev/null 2>&1; then
+            gh release create voices --prerelease \
+              --title "R-Trans voice packs (gói giọng offline)" \
+              --notes "Gói giọng nói offline tải thủ công như gói từ điển: mỗi ngôn ngữ một file zip, kèm voices-manifest.json (dung lượng, SHA-256, nguồn, giấy phép). Tải zip bằng trình duyệt rồi trong app vào Cá nhân/Cài đặt > Gói giọng nói offline > Nhập gói giọng từ file zip. Tắt mạng vẫn nghe được."
+          fi
+          gh release upload voices voices/release/voices-manifest.json voices/release/*.zip --clobber
+          echo "Manifest: https://github.com/duyhien94k/R-Trans/releases/download/voices/voices-manifest.json"
 
   # Bản PWA trên GitHub Pages: https://duyhien94k.github.io/R-Trans/
   # Gói dữ liệu + manifest đóng cùng trang (data/) vì GitHub Releases

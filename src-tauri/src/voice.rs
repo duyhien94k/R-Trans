@@ -223,62 +223,87 @@ async fn download_verified(
     fs::write(dest, &bytes).map_err(|e| e.to_string())
 }
 
-pub async fn download_voice_pack(
-    data_dir: &Path,
-    pack_id: &str,
-) -> Result<VoicePackInfo, String> {
-    let def = find_pack(pack_id)?;
+/// Cài gói từ thư mục tạm đã có archive (+ lexicon phụ): giải nén, ghi
+/// installed.json, chuyển vào voices/<id>/. Dùng chung cho tải tự động
+/// trong app và nhập zip tải thủ công.
+fn install_from_tmp(data_dir: &Path, def: &VoicePackDef, tmp: &Path) -> Result<(), String> {
+    let archive_path = tmp.join(def.archive);
+    // Giải nén tar.bz2, bỏ espeak-ng-data (~18 MB, sherpa v2 không đọc).
+    let file = fs::File::open(&archive_path).map_err(|e| e.to_string())?;
+    let decoder = bzip2::read::BzDecoder::new(file);
+    let mut archive = tar::Archive::new(decoder);
+    for entry in archive.entries().map_err(|e| e.to_string())? {
+        let mut entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path().map_err(|e| e.to_string())?.into_owned();
+        if path
+            .components()
+            .any(|c| c.as_os_str() == "espeak-ng-data")
+        {
+            continue;
+        }
+        // Chống path traversal trong tarball.
+        if path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+        {
+            continue;
+        }
+        entry.unpack_in(tmp).map_err(|e| e.to_string())?;
+    }
+    let _ = fs::remove_file(&archive_path);
+    if !tmp.join(def.model_dir).is_dir() {
+        return Err(format!(
+            "Gói giọng thiếu thư mục model {}, file có thể hỏng.",
+            def.model_dir
+        ));
+    }
+    let meta = serde_json::json!({
+        "id": def.id,
+        "archive": def.archive,
+        "sha256": def.sha256,
+        "license": def.license,
+        "source": def.source,
+    });
+    fs::write(tmp.join("installed.json"), meta.to_string()).map_err(|e| e.to_string())?;
+    let dest = pack_dir(data_dir, def);
+    let _ = fs::remove_dir_all(&dest);
+    fs::rename(tmp, &dest).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn fresh_tmp(data_dir: &Path, def: &VoicePackDef) -> Result<PathBuf, String> {
     let root = voices_dir(data_dir);
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;
     let tmp = root.join(format!(".tmp-{}", def.id));
     let _ = fs::remove_dir_all(&tmp);
     fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+    Ok(tmp)
+}
+
+fn pack_info(data_dir: &Path, def: &VoicePackDef) -> VoicePackInfo {
+    list_voice_packs(data_dir)
+        .into_iter()
+        .find(|p| p.id == def.id)
+        .unwrap()
+}
+
+pub async fn download_voice_pack(
+    data_dir: &Path,
+    pack_id: &str,
+) -> Result<VoicePackInfo, String> {
+    let def = find_pack(pack_id)?;
+    let tmp = fresh_tmp(data_dir, def)?;
 
     let result = async {
         let client = reqwest::Client::builder()
             .user_agent("R-Trans")
             .build()
             .map_err(|e| e.to_string())?;
-        let archive_path = tmp.join(def.archive);
-        download_verified(&client, def.archive, def.sha256, &archive_path).await?;
+        download_verified(&client, def.archive, def.sha256, &tmp.join(def.archive)).await?;
         if let Some((name, _size, sha)) = def.extra_file {
             download_verified(&client, name, sha, &tmp.join(name)).await?;
         }
-        // Giải nén tar.bz2, bỏ espeak-ng-data (~18 MB, sherpa v2 không đọc).
-        let file = fs::File::open(&archive_path).map_err(|e| e.to_string())?;
-        let decoder = bzip2::read::BzDecoder::new(file);
-        let mut archive = tar::Archive::new(decoder);
-        for entry in archive.entries().map_err(|e| e.to_string())? {
-            let mut entry = entry.map_err(|e| e.to_string())?;
-            let path = entry.path().map_err(|e| e.to_string())?.into_owned();
-            if path
-                .components()
-                .any(|c| c.as_os_str() == "espeak-ng-data")
-            {
-                continue;
-            }
-            // Chống path traversal trong tarball.
-            if path
-                .components()
-                .any(|c| matches!(c, std::path::Component::ParentDir))
-            {
-                continue;
-            }
-            entry.unpack_in(&tmp).map_err(|e| e.to_string())?;
-        }
-        let _ = fs::remove_file(&archive_path);
-        let meta = serde_json::json!({
-            "id": def.id,
-            "archive": def.archive,
-            "sha256": def.sha256,
-            "license": def.license,
-            "source": def.source,
-        });
-        fs::write(tmp.join("installed.json"), meta.to_string()).map_err(|e| e.to_string())?;
-        let dest = pack_dir(data_dir, def);
-        let _ = fs::remove_dir_all(&dest);
-        fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
-        Ok::<(), String>(())
+        install_from_tmp(data_dir, def, &tmp)
     }
     .await;
 
@@ -286,10 +311,74 @@ pub async fn download_voice_pack(
         let _ = fs::remove_dir_all(&tmp);
     }
     result?;
-    Ok(list_voice_packs(data_dir)
-        .into_iter()
-        .find(|p| p.id == def.id)
-        .unwrap())
+    Ok(pack_info(data_dir, def))
+}
+
+/// Nhập gói giọng từ file zip tải thủ công (như gói từ điển): zip chứa
+/// `voice-pack.json` + archive model (+ lexicon phụ). Kiểm SHA-256 từng
+/// file theo danh mục ghim sẵn trong app, sai là không cài.
+pub fn import_voice_pack_zip(data_dir: &Path, zip_path: &Path) -> Result<VoicePackInfo, String> {
+    let file = fs::File::open(zip_path)
+        .map_err(|e| format!("Không mở được file zip gói giọng: {e}"))?;
+    let mut zip = zip::ZipArchive::new(file)
+        .map_err(|e| format!("File không phải zip gói giọng hợp lệ: {e}"))?;
+
+    // Nhận diện gói: ưu tiên voice-pack.json, thiếu thì theo tên archive.
+    let mut def: Option<&'static VoicePackDef> = None;
+    if let Ok(mut entry) = zip.by_name("voice-pack.json") {
+        let mut text = String::new();
+        entry
+            .read_to_string(&mut text)
+            .map_err(|e| e.to_string())?;
+        let meta: serde_json::Value =
+            serde_json::from_str(&text).map_err(|_| "voice-pack.json trong zip bị hỏng.")?;
+        if let Some(id) = meta.get("id").and_then(|v| v.as_str()) {
+            def = Some(find_pack(id)?);
+        }
+    }
+    if def.is_none() {
+        for i in 0..zip.len() {
+            let entry = zip.by_index(i).map_err(|e| e.to_string())?;
+            if let Some(found) = PACKS.iter().find(|p| p.archive == entry.name()) {
+                def = Some(found);
+                break;
+            }
+        }
+    }
+    let def = def.ok_or(
+        "Zip không chứa gói giọng R-Trans nào (thiếu voice-pack.json và archive model).",
+    )?;
+
+    let tmp = fresh_tmp(data_dir, def)?;
+    let result = (|| {
+        // Chỉ đọc đúng các file theo danh mục, kiểm SHA-256 trước khi cài.
+        let mut wanted: Vec<(&str, &str)> = vec![(def.archive, def.sha256)];
+        if let Some((name, _size, sha)) = def.extra_file {
+            wanted.push((name, sha));
+        }
+        for (name, expected_sha) in wanted {
+            let mut entry = zip
+                .by_name(name)
+                .map_err(|_| format!("Zip thiếu file {name} của gói {}.", def.name))?;
+            let mut bytes = Vec::new();
+            entry
+                .read_to_end(&mut bytes)
+                .map_err(|e| e.to_string())?;
+            let sha = hex::encode(Sha256::digest(&bytes));
+            if sha != expected_sha {
+                return Err(format!(
+                    "SHA-256 của {name} trong zip không khớp, không cài. Hãy tải lại gói."
+                ));
+            }
+            fs::write(tmp.join(name), &bytes).map_err(|e| e.to_string())?;
+        }
+        install_from_tmp(data_dir, def, &tmp)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&tmp);
+    }
+    result?;
+    Ok(pack_info(data_dir, def))
 }
 
 pub fn delete_voice_pack(data_dir: &Path, pack_id: &str) -> Result<(), String> {
@@ -458,5 +547,23 @@ mod tests {
         let wav = synthesize(Path::new(&dir), &text, &locale).expect("synthesize");
         assert!(wav.len() > 10_000, "wav base64 quá ngắn: {}", wav.len());
         println!("OK locale={locale} wav_base64_len={}", wav.len());
+    }
+
+    /// Test nhập zip thủ công: RTRANS_VOICE_ZIP trỏ tới r-trans-voice-*.zip
+    /// đóng bằng scripts/build_voice_release.py.
+    #[test]
+    fn import_voice_zip_real() {
+        let Ok(zip) = std::env::var("RTRANS_VOICE_ZIP") else {
+            return;
+        };
+        let dir = std::env::var("RTRANS_VOICE_TEST_OUT")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| std::env::temp_dir().join("rtrans-voice-import-test"));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let info = import_voice_pack_zip(&dir, Path::new(&zip)).expect("import zip");
+        assert!(info.installed, "gói {} chưa installed", info.id);
+        println!("OK import {} installed_bytes={}", info.id, info.installed_bytes);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

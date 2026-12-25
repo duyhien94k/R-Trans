@@ -650,6 +650,13 @@ export interface VoicePackInfo {
   installedBytes: number;
 }
 
+/** Gói giọng zip tải thủ công như gói từ điển, đăng ở release `voices`. */
+export const VOICE_ZIP_BASE =
+  "https://github.com/duyhien94k/R-Trans/releases/download/voices";
+export const voiceZipUrl = (packId: string) =>
+  `${VOICE_ZIP_BASE}/r-trans-${packId}.zip`;
+export const VOICE_MANIFEST_URL = `${VOICE_ZIP_BASE}/voices-manifest.json`;
+
 export const voiceApi = {
   async list(): Promise<VoicePackInfo[]> {
     if (!isTauri) return [];
@@ -657,6 +664,10 @@ export const voiceApi = {
   },
   async download(packId: string): Promise<VoicePackInfo> {
     return invoke("download_voice_pack", { packId });
+  },
+  /** Nhập gói giọng từ file zip đã tải thủ công, kiểm SHA-256 trong app. */
+  async importZip(path: string): Promise<VoicePackInfo> {
+    return invoke("import_voice_pack", { path });
   },
   async remove(packId: string): Promise<void> {
     return invoke("delete_voice_pack", { packId });

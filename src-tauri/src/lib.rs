@@ -42,6 +42,20 @@ fn delete_voice_pack(state: State<'_, AppState>, pack_id: String) -> Result<(), 
     voice::delete_voice_pack(&state.data_dir, &pack_id)
 }
 
+/// Nhập gói giọng từ file zip tải thủ công (như gói từ điển).
+#[tauri::command]
+async fn import_voice_pack(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<voice::VoicePackInfo, String> {
+    let data_dir = state.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        voice::import_voice_pack_zip(&data_dir, std::path::Path::new(&path))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Đọc offline bằng gói giọng đã cài, trả base64 WAV.
 /// Lỗi "NO_VOICE_PACK" = chưa cài gói cho locale này.
 #[tauri::command]
@@ -616,6 +630,7 @@ fn run_inner() {
             list_voice_packs,
             download_voice_pack,
             delete_voice_pack,
+            import_voice_pack,
             synthesize_voice,
         ])
         .run(tauri::generate_context!())

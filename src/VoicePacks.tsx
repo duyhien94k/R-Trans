@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { Download, Trash2, Volume2 } from "lucide-react";
-import { isTauri, voiceApi, type VoicePackInfo } from "./api";
+import { Download, FileUp, Trash2, Volume2 } from "lucide-react";
+import {
+  isTauri,
+  voiceApi,
+  voiceZipUrl,
+  VOICE_MANIFEST_URL,
+  type VoicePackInfo,
+} from "./api";
 
 function formatMB(bytes: number): string {
   return `${(bytes / 1024 / 1024).toLocaleString("vi-VN", {
@@ -39,6 +45,25 @@ export function VoicePacks({ flash }: { flash: (message: string) => void }) {
     }
   };
 
+  const importZip = async () => {
+    try {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const selected = await open({
+        multiple: false,
+        filters: [{ name: "Gói giọng nói R-Trans", extensions: ["zip"] }],
+      });
+      if (typeof selected !== "string") return;
+      setBusy("import");
+      const installed = await voiceApi.importZip(selected);
+      flash(`Đã nhập ${installed.name} từ file zip. Tắt mạng vẫn nghe được.`);
+      await reload();
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const remove = async (pack: VoicePackInfo) => {
     if (!window.confirm(`Xoá ${pack.name} khỏi máy?`)) return;
     setBusy(pack.id);
@@ -61,8 +86,28 @@ export function VoicePacks({ flash }: { flash: (message: string) => void }) {
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
         Tải riêng từng ngôn ngữ như gói từ điển, kiểm SHA-256. Thứ tự đọc: gói
         giọng offline đã cài → giọng hệ thống đúng ngôn ngữ → đọc online dự
-        phòng.
+        phòng. Cũng tải thủ công từng gói dạng file zip bằng trình duyệt rồi
+        nhập vào app, danh mục gói ở{" "}
+        <a
+          className="font-medium text-blue-600 underline dark:text-blue-400"
+          href={VOICE_MANIFEST_URL}
+          target="_blank"
+          rel="noreferrer"
+        >
+          voices-manifest.json
+        </a>
+        .
       </p>
+      {isTauri && (
+        <button
+          className="mt-2 flex items-center gap-1.5 rounded-lg border border-blue-600 px-3 py-1.5 text-sm font-semibold text-blue-700 disabled:opacity-60 dark:text-blue-300"
+          disabled={busy !== null}
+          onClick={() => void importZip()}
+        >
+          <FileUp size={15} />
+          {busy === "import" ? "Đang nhập…" : "Nhập gói giọng từ file zip"}
+        </button>
+      )}
       {!isTauri ? (
         <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">
           Bản PWA chưa chạy được gói giọng offline (chưa tích hợp sherpa-onnx
@@ -106,7 +151,15 @@ export function VoicePacks({ flash }: { flash: (message: string) => void }) {
                 )}
               </div>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Nguồn: {pack.source} · Giấy phép: {pack.license}
+                Nguồn: {pack.source} · Giấy phép: {pack.license} ·{" "}
+                <a
+                  className="font-medium text-blue-600 underline dark:text-blue-400"
+                  href={voiceZipUrl(pack.id)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Tải zip thủ công
+                </a>
               </p>
             </li>
           ))}

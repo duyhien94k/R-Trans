@@ -56,6 +56,15 @@ Build tự động từ nhánh `main` trên GitHub Actions, đăng công khai t�
   ưu tiên gói giọng offline tải riêng trong Cá nhân/Cài đặt (Piper cho
   Việt/Anh/Trung, Supertonic 3 cho Nhật+Hàn, kiểm SHA-256), thiếu gói thì
   giọng hệ thống đúng locale, máy thiếu giọng thì đọc online dự phòng. Lịch sử, yêu thích.
+- **Gói giọng tải thủ công như gói từ điển:** mỗi ngôn ngữ một file zip ở
+  release [`voices`](https://github.com/duyhien94k/R-Trans/releases/tag/voices)
+  (Việt `r-trans-voice-vi.zip`, Anh-Anh `r-trans-voice-en-gb.zip`, Anh-Mỹ
+  `r-trans-voice-en-us.zip`, Trung `r-trans-voice-zh.zip`, Nhật+Hàn
+  `r-trans-voice-ja-ko.zip`), danh mục dung lượng/SHA-256/nguồn/giấy phép ở
+  [`voices-manifest.json`](https://github.com/duyhien94k/R-Trans/releases/download/voices/voices-manifest.json).
+  Tải zip bằng trình duyệt, trong app vào **Cá nhân/Cài đặt → Gói giọng nói
+  offline → Nhập gói giọng từ file zip**, app kiểm SHA-256 rồi cài; tắt mạng
+  vẫn nghe được. Cũng tải tự động ngay trong app như trước.
 - **Flashcard ôn lặp lại:** thêm từ chi tiết từ/sổ từ/yêu thích hoặc tự tạo,
   lật thẻ, Đã nhớ/Chưa nhớ theo lịch 1·3·7·14·30·60 ngày, lưu trên máy cả
   app lẫn PWA, xuất CSV/Anki TSV.
