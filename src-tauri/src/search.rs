@@ -53,18 +53,18 @@ fn has_column(conn: &Connection, column: &str) -> bool {
     names.iter().any(|name| name == column)
 }
 
-/// Điều kiện khớp từ khoá trên headword (+ alias nếu pack v2).
-/// `op` là "= ?1" hoặc "LIKE ?1 ESCAPE '\\'"; ?1 được dùng lại nhiều lần.
-fn match_condition(alias_table: bool, op: &str, table_prefix: &str) -> String {
-    if alias_table {
-        format!(
-            "({table_prefix}headword_norm {op} OR EXISTS (\
-                SELECT 1 FROM entry_aliases a \
-                WHERE a.entry_id = {table_prefix}id AND a.alias_norm {op}))"
-        )
-    } else {
-        format!("{table_prefix}headword_norm {op}")
+/// Tính chuỗi biên trên cho truy vấn tiền tố B-tree (`col >= q AND col < next_prefix(q)`).
+/// Khác với `LIKE 'q%'` (SQLite mặc định không phân biệt hoa/thường nên không dùng
+/// được index), range scan dùng trực tiếp `idx_entries_norm` / `idx_entry_aliases_norm`.
+fn next_prefix(s: &str) -> Option<String> {
+    let mut chars: Vec<char> = s.chars().collect();
+    while let Some(last) = chars.pop() {
+        if let Some(next) = char::from_u32(last as u32 + 1) {
+            chars.push(next);
+            return Some(chars.into_iter().collect());
+        }
     }
+    None
 }
 
 const LANG_FILTER: &str = "(?3 = '' OR {p}lang_pair = ?3 OR {p}lang_pair = ?4)";
@@ -73,22 +73,48 @@ fn lang_filter(prefix: &str) -> String {
     LANG_FILTER.replace("{p}", prefix)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn collect(
+fn insert_entry(
+    pack_id: &str,
+    row: (i64, String, String, String, String, String),
+    rank: u8,
+    out: &mut HashMap<(String, i64), (u8, EntrySummary)>,
+) {
+    let (entry_id, headword, phonetic, pos, meanings_json, lang_pair) = row;
+    let key = (pack_id.to_string(), entry_id);
+    match out.get(&key) {
+        Some((existing_rank, _)) if *existing_rank <= rank => {}
+        _ => {
+            out.insert(
+                key,
+                (
+                    rank,
+                    EntrySummary {
+                        pack_id: pack_id.to_string(),
+                        entry_id,
+                        headword,
+                        phonetic,
+                        pos,
+                        preview: preview_of(&meanings_json),
+                        lang_pair,
+                    },
+                ),
+            );
+        }
+    }
+}
+
+fn collect_with<P: rusqlite::Params>(
     conn: &Connection,
     pack_id: &str,
     sql: &str,
-    query_param: &str,
-    limit: i64,
-    pair_a: &str,
-    pair_b: &str,
+    query_params: P,
     rank: u8,
     out: &mut HashMap<(String, i64), (u8, EntrySummary)>,
 ) {
     let Ok(mut stmt) = conn.prepare(sql) else {
         return;
     };
-    let rows = stmt.query_map(params![query_param, limit, pair_a, pair_b], |r| {
+    let rows = stmt.query_map(query_params, |r| {
         Ok((
             r.get::<_, i64>(0)?,
             r.get::<_, String>(1)?,
@@ -100,23 +126,7 @@ fn collect(
     });
     if let Ok(rows) = rows {
         for row in rows.flatten() {
-            let (entry_id, headword, phonetic, pos, meanings_json, lang_pair) = row;
-            let key = (pack_id.to_string(), entry_id);
-            let summary = EntrySummary {
-                pack_id: pack_id.to_string(),
-                entry_id,
-                headword,
-                phonetic,
-                pos,
-                preview: preview_of(&meanings_json),
-                lang_pair,
-            };
-            match out.get(&key) {
-                Some((existing_rank, _)) if *existing_rank <= rank => {}
-                _ => {
-                    out.insert(key, (rank, summary));
-                }
-            }
+            insert_entry(pack_id, row, rank, out);
         }
     }
 }
@@ -151,85 +161,114 @@ pub fn search(
     let limit = limit.clamp(1, 100);
     let per_query = limit * 2;
     let (pair_a, pair_b) = lang_pairs_for(language);
+    let upper = next_prefix(&q);
+    let lang = lang_filter("");
+    let fts_query = q
+        .split_whitespace()
+        .map(|t| format!("\"{}\"*", t.replace('"', "")))
+        .collect::<Vec<_>>()
+        .join(" AND ");
     let mut found: HashMap<(String, i64), (u8, EntrySummary)> = HashMap::new();
 
-    for pack_id in installed_pack_ids(data_dir) {
-        let Ok(db_path) = pack_db_path(data_dir, &pack_id) else {
-            continue;
-        };
-        let Ok(conn) = open_pack_readonly(&db_path) else {
-            continue;
-        };
-        let alias_table = has_alias_table(&conn);
-        let lang = lang_filter("");
-        // 0: khớp chính xác (không dấu, gồm alias/cách đọc)
-        collect(
-            &conn,
-            &pack_id,
-            &format!(
-                "{SELECT_COLS} WHERE {} AND {lang} LIMIT ?2",
-                match_condition(alias_table, "= ?1", "")
-            ),
-            &q,
-            per_query,
-            &pair_a,
-            &pair_b,
+    // Mở mỗi gói một lần, giữ kết nối cho các vòng rank (nhanh hơn nhiều).
+    let conns: Vec<(String, Connection, bool)> = installed_pack_ids(data_dir)
+        .into_iter()
+        .filter_map(|pack_id| {
+            let db_path = pack_db_path(data_dir, &pack_id).ok()?;
+            let conn = open_pack_readonly(&db_path).ok()?;
+            let alias_table = has_alias_table(&conn);
+            Some((pack_id, conn, alias_table))
+        })
+        .collect();
+
+    // 0: khớp chính xác trên headword (O(log N) qua idx_entries_norm) & alias (O(log N) qua idx_entry_aliases_norm)
+    for (pack_id, conn, alias_table) in &conns {
+        collect_with(
+            conn,
+            pack_id,
+            &format!("{SELECT_COLS} WHERE headword_norm = ?1 AND {lang} LIMIT ?2"),
+            params![q, per_query, pair_a, pair_b],
             0,
             &mut found,
         );
-        // 1: tiền tố
-        collect(
-            &conn,
-            &pack_id,
-            &format!(
-                "{SELECT_COLS} WHERE {} AND {lang} \
-                 ORDER BY length(headword_norm), headword_norm LIMIT ?2",
-                match_condition(alias_table, "LIKE ?1 ESCAPE '\\'", "")
-            ),
-            &format!("{}%", escape_like(&q)),
-            per_query,
-            &pair_a,
-            &pair_b,
-            1,
-            &mut found,
-        );
-        // 2: chứa trong từ
-        collect(
-            &conn,
-            &pack_id,
-            &format!(
-                "{SELECT_COLS} WHERE {} AND {lang} \
-                 ORDER BY length(headword_norm), headword_norm LIMIT ?2",
-                match_condition(alias_table, "LIKE ?1 ESCAPE '\\'", "")
-            ),
-            &format!("%{}%", escape_like(&q)),
-            per_query,
-            &pair_a,
-            &pair_b,
-            2,
-            &mut found,
-        );
-        // 3: FTS5 trong nghĩa/ví dụ/cách đọc (mỗi token là tiền tố, AND với nhau)
-        let fts_query = q
-            .split_whitespace()
-            .map(|t| format!("\"{}\"*", t.replace('"', "")))
-            .collect::<Vec<_>>()
-            .join(" AND ");
-        if !fts_query.is_empty() {
-            collect(
-                &conn,
-                &pack_id,
+        if *alias_table {
+            collect_with(
+                conn,
+                pack_id,
+                &format!(
+                    "{SELECT_COLS} WHERE id IN (SELECT entry_id FROM entry_aliases WHERE alias_norm = ?1 LIMIT ?2) AND {lang} LIMIT ?2"
+                ),
+                params![q, per_query, pair_a, pair_b],
+                0,
+                &mut found,
+            );
+        }
+    }
+
+    // 1: tiền tố bằng B-tree range scan (O(log N), không quét cả bảng như LIKE)
+    for (pack_id, conn, alias_table) in &conns {
+        if let Some(ref hi) = upper {
+            collect_with(
+                conn,
+                pack_id,
+                &format!(
+                    "{SELECT_COLS} WHERE headword_norm >= ?1 AND headword_norm < ?5 AND {lang} \
+                     ORDER BY length(headword_norm), headword_norm LIMIT ?2"
+                ),
+                params![q, per_query, pair_a, pair_b, hi],
+                1,
+                &mut found,
+            );
+            if *alias_table {
+                collect_with(
+                    conn,
+                    pack_id,
+                    &format!(
+                        "{SELECT_COLS} WHERE id IN (\
+                            SELECT entry_id FROM entry_aliases \
+                            WHERE alias_norm >= ?1 AND alias_norm < ?5 LIMIT ?2\
+                         ) AND {lang} LIMIT ?2"
+                    ),
+                    params![q, per_query, pair_a, pair_b, hi],
+                    1,
+                    &mut found,
+                );
+            }
+        }
+    }
+
+    // 2: FTS5 (đã có chỉ mục ngược nên rất nhanh) khi còn thiếu kết quả
+    if (found.len() as i64) < limit && !fts_query.is_empty() {
+        for (pack_id, conn, _) in &conns {
+            collect_with(
+                conn,
+                pack_id,
                 &format!(
                     "SELECT e.id, e.headword, e.phonetic, e.pos, e.meanings_json, e.lang_pair
                      FROM entries_fts f JOIN entries e ON e.id = f.entry_id
                      WHERE entries_fts MATCH ?1 AND {} LIMIT ?2",
                     lang_filter("e.")
                 ),
-                &fts_query,
-                per_query,
-                &pair_a,
-                &pair_b,
+                params![fts_query, per_query, pair_a, pair_b],
                 3,
+                &mut found,
+            );
+        }
+    }
+
+    // 3: chứa trong từ (chỉ chạy khi vẫn còn ít kết quả; tránh subquery EXISTS tương quan O(N*M))
+    if (found.len() as i64) < limit {
+        let pattern = format!("%{}%", escape_like(&q));
+        for (pack_id, conn, _) in &conns {
+            collect_with(
+                conn,
+                pack_id,
+                &format!(
+                    "{SELECT_COLS} WHERE headword_norm LIKE ?1 ESCAPE '\\' AND {lang} \
+                     ORDER BY length(headword_norm), headword_norm LIMIT ?2"
+                ),
+                params![pattern, per_query, pair_a, pair_b],
+                2,
                 &mut found,
             );
         }
@@ -238,7 +277,7 @@ pub fn search(
     sort_results(found, limit)
 }
 
-/// Gợi ý khi gõ: chỉ tiền tố (nhanh), thiếu thì bù bằng chứa-trong-từ.
+/// Gợi ý khi gõ: chỉ chạy exact + prefix B-tree range scan (rất nhanh).
 pub fn suggest(
     data_dir: &Path,
     query: &str,
@@ -251,6 +290,8 @@ pub fn suggest(
     }
     let limit = limit.clamp(1, 20);
     let (pair_a, pair_b) = lang_pairs_for(language);
+    let upper = next_prefix(&q);
+    let lang = lang_filter("");
     let mut found: HashMap<(String, i64), (u8, EntrySummary)> = HashMap::new();
     for pack_id in installed_pack_ids(data_dir) {
         let Ok(db_path) = pack_db_path(data_dir, &pack_id) else {
@@ -259,22 +300,27 @@ pub fn suggest(
         let Ok(conn) = open_pack_readonly(&db_path) else {
             continue;
         };
-        collect(
+        collect_with(
             &conn,
             &pack_id,
-            &format!(
-                "{SELECT_COLS} WHERE {} AND {} \
-                 ORDER BY length(headword_norm), headword_norm LIMIT ?2",
-                match_condition(has_alias_table(&conn), "LIKE ?1 ESCAPE '\\'", ""),
-                lang_filter("")
-            ),
-            &format!("{}%", escape_like(&q)),
-            limit,
-            &pair_a,
-            &pair_b,
-            1,
+            &format!("{SELECT_COLS} WHERE headword_norm = ?1 AND {lang} LIMIT ?2"),
+            params![q, limit, pair_a, pair_b],
+            0,
             &mut found,
         );
+        if let Some(ref hi) = upper {
+            collect_with(
+                &conn,
+                &pack_id,
+                &format!(
+                    "{SELECT_COLS} WHERE headword_norm >= ?1 AND headword_norm < ?5 AND {lang} \
+                     ORDER BY length(headword_norm), headword_norm LIMIT ?2"
+                ),
+                params![q, limit, pair_a, pair_b, hi],
+                1,
+                &mut found,
+            );
+        }
     }
     if (found.len() as i64) < limit {
         for item in search(data_dir, query, limit, language) {

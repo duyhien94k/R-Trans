@@ -257,7 +257,13 @@ fn install_engine_from_zip_bytes(data_dir: &Path, zip_bytes: &[u8]) -> Result<()
     result
 }
 
-pub async fn download_voice_engine(data_dir: &Path) -> Result<VoiceEngineInfo, String> {
+pub async fn download_voice_engine<F>(
+    data_dir: &Path,
+    on_progress: F,
+) -> Result<VoiceEngineInfo, String>
+where
+    F: Fn(u8),
+{
     if !engine_needed() {
         return Ok(voice_engine_info(data_dir));
     }
@@ -266,7 +272,7 @@ pub async fn download_voice_engine(data_dir: &Path) -> Result<VoiceEngineInfo, S
         .user_agent("R-Trans")
         .build()
         .map_err(|e| e.to_string())?;
-    let resp = client
+    let mut resp = client
         .get(ENGINE_ZIP_URL)
         .send()
         .await
@@ -274,11 +280,29 @@ pub async fn download_voice_engine(data_dir: &Path) -> Result<VoiceEngineInfo, S
     if !resp.status().is_success() {
         return Err(format!("Tải gói bộ máy giọng lỗi HTTP {}", resp.status()));
     }
-    let bytes = resp
-        .bytes()
+    let total = resp.content_length().unwrap_or(ENGINE_ZIP_SIZE);
+    let mut bytes = Vec::new();
+    let mut downloaded: u64 = 0;
+    let mut last_pct: u8 = 0;
+    on_progress(0);
+    while let Some(chunk) = resp
+        .chunk()
         .await
-        .map_err(|e| format!("Đọc dữ liệu gói bộ máy giọng lỗi: {e}"))?;
+        .map_err(|e| format!("Đọc dữ liệu gói bộ máy giọng lỗi: {e}"))?
+    {
+        downloaded += chunk.len() as u64;
+        bytes.extend_from_slice(&chunk);
+        if total > 0 {
+            let pct = ((downloaded.saturating_mul(100)) / total).min(99) as u8;
+            if pct != last_pct {
+                last_pct = pct;
+                on_progress(pct);
+            }
+        }
+    }
+    on_progress(99);
     install_engine_from_zip_bytes(data_dir, &bytes)?;
+    on_progress(100);
     Ok(voice_engine_info(data_dir))
 }
 
@@ -286,7 +310,7 @@ pub async fn download_voice_engine(data_dir: &Path) -> Result<VoiceEngineInfo, S
 /// giao diện nhắc tải bộ máy riêng, không làm hỏng việc cài gói giọng.
 async fn ensure_engine(data_dir: &Path) {
     if engine_needed() && !engine_installed(data_dir) {
-        let _ = download_voice_engine(data_dir).await;
+        let _ = download_voice_engine(data_dir, |_| {}).await;
     }
 }
 
@@ -371,14 +395,19 @@ fn find_pack(id: &str) -> Result<&'static VoicePackDef, String> {
         .ok_or_else(|| format!("Không có gói giọng {id}"))
 }
 
-async fn download_verified(
+async fn download_verified<F>(
     client: &reqwest::Client,
     file_name: &str,
     expected_sha: &str,
     dest: &Path,
-) -> Result<(), String> {
+    expected_size: u64,
+    on_progress: &F,
+) -> Result<(), String>
+where
+    F: Fn(u8),
+{
     let url = format!("{BASE}/{file_name}");
-    let resp = client
+    let mut resp = client
         .get(&url)
         .send()
         .await
@@ -386,10 +415,27 @@ async fn download_verified(
     if !resp.status().is_success() {
         return Err(format!("Tải {file_name} lỗi HTTP {}", resp.status()));
     }
-    let bytes = resp
-        .bytes()
+    let total = resp.content_length().unwrap_or(expected_size);
+    let mut bytes = Vec::new();
+    let mut downloaded: u64 = 0;
+    let mut last_pct: u8 = 0;
+    on_progress(0);
+    while let Some(chunk) = resp
+        .chunk()
         .await
-        .map_err(|e| format!("Đọc dữ liệu {file_name} lỗi: {e}"))?;
+        .map_err(|e| format!("Đọc dữ liệu {file_name} lỗi: {e}"))?
+    {
+        downloaded += chunk.len() as u64;
+        bytes.extend_from_slice(&chunk);
+        if total > 0 {
+            let pct = ((downloaded.saturating_mul(100)) / total).min(99) as u8;
+            if pct != last_pct {
+                last_pct = pct;
+                on_progress(pct);
+            }
+        }
+    }
+    on_progress(99);
     let sha = hex::encode(Sha256::digest(&bytes));
     if sha != expected_sha {
         return Err(format!(
@@ -463,10 +509,14 @@ fn pack_info(data_dir: &Path, def: &VoicePackDef) -> VoicePackInfo {
         .unwrap()
 }
 
-pub async fn download_voice_pack(
+pub async fn download_voice_pack<F>(
     data_dir: &Path,
     pack_id: &str,
-) -> Result<VoicePackInfo, String> {
+    on_progress: F,
+) -> Result<VoicePackInfo, String>
+where
+    F: Fn(u8),
+{
     let def = find_pack(pack_id)?;
     let tmp = fresh_tmp(data_dir, def)?;
 
@@ -476,9 +526,32 @@ pub async fn download_voice_pack(
             .user_agent("R-Trans")
             .build()
             .map_err(|e| e.to_string())?;
-        download_verified(&client, def.archive, def.sha256, &tmp.join(def.archive)).await?;
-        if let Some((name, _size, sha)) = def.extra_file {
-            download_verified(&client, name, sha, &tmp.join(name)).await?;
+        let extra_size = def.extra_file.map(|(_, s, _)| s).unwrap_or(0);
+        let archive_size = def.size_bytes.saturating_sub(extra_size);
+        let on_archive = |p: u8| {
+            let scaled = if extra_size > 0 {
+                (p as u64 * archive_size / def.size_bytes.max(1)).min(95) as u8
+            } else {
+                p
+            };
+            on_progress(scaled);
+        };
+        download_verified(
+            &client,
+            def.archive,
+            def.sha256,
+            &tmp.join(def.archive),
+            archive_size,
+            &on_archive,
+        )
+        .await?;
+        if let Some((name, size, sha)) = def.extra_file {
+            let base_pct = (archive_size * 100 / def.size_bytes.max(1)).min(95) as u8;
+            let on_extra = |p: u8| {
+                let scaled = base_pct + ((p as u64 * (99 - base_pct as u64)) / 100) as u8;
+                on_progress(scaled.min(99));
+            };
+            download_verified(&client, name, sha, &tmp.join(name), size, &on_extra).await?;
         }
         install_from_tmp(data_dir, def, &tmp)
     }
@@ -490,6 +563,7 @@ pub async fn download_voice_pack(
     result?;
     // Lần đầu tải gói giọng trên Android: tải kèm bộ máy đọc giọng.
     ensure_engine(data_dir).await;
+    on_progress(100);
     Ok(pack_info(data_dir, def))
 }
 

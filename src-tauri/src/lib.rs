@@ -31,10 +31,19 @@ fn list_voice_packs(state: State<'_, AppState>) -> Vec<voice::VoicePackInfo> {
 
 #[tauri::command]
 async fn download_voice_pack(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     pack_id: String,
 ) -> Result<voice::VoicePackInfo, String> {
-    voice::download_voice_pack(&state.data_dir, &pack_id).await
+    use tauri::Emitter;
+    let id_for_event = pack_id.clone();
+    voice::download_voice_pack(&state.data_dir, &pack_id, move |percent| {
+        let _ = app.emit(
+            "voice-download-progress",
+            serde_json::json!({ "id": id_for_event, "percent": percent }),
+        );
+    })
+    .await
 }
 
 #[tauri::command]
@@ -44,9 +53,17 @@ fn voice_engine_info(state: State<'_, AppState>) -> voice::VoiceEngineInfo {
 
 #[tauri::command]
 async fn download_voice_engine(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<voice::VoiceEngineInfo, String> {
-    voice::download_voice_engine(&state.data_dir).await
+    use tauri::Emitter;
+    voice::download_voice_engine(&state.data_dir, move |percent| {
+        let _ = app.emit(
+            "voice-download-progress",
+            serde_json::json!({ "id": "engine", "percent": percent }),
+        );
+    })
+    .await
 }
 
 #[tauri::command]
@@ -101,33 +118,33 @@ impl AppState {
 }
 
 #[tauri::command]
-fn search_entries(
+async fn search_entries(
     state: State<'_, AppState>,
     query: String,
     limit: Option<i64>,
     language: Option<String>,
-) -> Vec<EntrySummary> {
-    search::search(
-        &state.data_dir,
-        &query,
-        limit.unwrap_or(30),
-        language.as_deref(),
-    )
+) -> Result<Vec<EntrySummary>, String> {
+    let data_dir = state.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        search::search(&data_dir, &query, limit.unwrap_or(30), language.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn suggest_entries(
+async fn suggest_entries(
     state: State<'_, AppState>,
     query: String,
     limit: Option<i64>,
     language: Option<String>,
-) -> Vec<EntrySummary> {
-    search::suggest(
-        &state.data_dir,
-        &query,
-        limit.unwrap_or(8),
-        language.as_deref(),
-    )
+) -> Result<Vec<EntrySummary>, String> {
+    let data_dir = state.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        search::suggest(&data_dir, &query, limit.unwrap_or(8), language.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -158,11 +175,25 @@ async fn fetch_remote_packs(manifest_url: String) -> Result<Vec<RemotePack>, Str
 
 #[tauri::command]
 async fn download_pack(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     manifest_url: String,
     pack_id: String,
 ) -> Result<PackInfo, String> {
-    packs::download_pack(&state.data_dir, &manifest_url, &pack_id).await
+    use tauri::Emitter;
+    let id_for_event = pack_id.clone();
+    packs::download_pack(&state.data_dir, &manifest_url, &pack_id, move |percent, downloaded, total| {
+        let _ = app.emit(
+            "pack-download-progress",
+            serde_json::json!({
+                "packId": id_for_event,
+                "percent": percent,
+                "downloaded": downloaded,
+                "total": total,
+            }),
+        );
+    })
+    .await
 }
 
 #[tauri::command]

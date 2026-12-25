@@ -369,18 +369,22 @@ pub async fn fetch_manifest(manifest_url: &str) -> Result<Vec<RemotePack>, Strin
 }
 
 /// Tải một pack từ manifest, kiểm SHA-256 của file tải về rồi mới cài.
-pub async fn download_pack(
+pub async fn download_pack<F>(
     data_dir: &Path,
     manifest_url: &str,
     pack_id: &str,
-) -> Result<PackInfo, String> {
+    on_progress: F,
+) -> Result<PackInfo, String>
+where
+    F: Fn(u8, u64, u64),
+{
     let packs = fetch_manifest(manifest_url).await?;
     let pack = packs
         .iter()
         .find(|p| p.id == pack_id)
         .ok_or_else(|| format!("Manifest không có pack {pack_id:?}"))?;
 
-    let resp = http_client()?
+    let mut resp = http_client()?
         .get(&pack.url)
         .send()
         .await
@@ -388,15 +392,33 @@ pub async fn download_pack(
     if !resp.status().is_success() {
         return Err(format!("Tải pack trả HTTP {}", resp.status()));
     }
-    if let Some(len) = resp.content_length() {
-        if len > MAX_DOWNLOAD_BYTES {
-            return Err("Pack quá lớn (>500MB)".to_string());
-        }
-    }
-    let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
-    if bytes.len() as u64 > MAX_DOWNLOAD_BYTES {
+    let total_bytes = resp.content_length().unwrap_or(pack.size_bytes);
+    if total_bytes > MAX_DOWNLOAD_BYTES {
         return Err("Pack quá lớn (>500MB)".to_string());
     }
+    let mut bytes: Vec<u8> = if total_bytes > 0 {
+        Vec::with_capacity(total_bytes.min(64 * 1024 * 1024) as usize)
+    } else {
+        Vec::new()
+    };
+    let mut downloaded: u64 = 0;
+    let mut last_pct: u8 = 0;
+    on_progress(0, 0, total_bytes);
+    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+        downloaded += chunk.len() as u64;
+        if downloaded > MAX_DOWNLOAD_BYTES {
+            return Err("Pack quá lớn (>500MB)".to_string());
+        }
+        bytes.extend_from_slice(&chunk);
+        if total_bytes > 0 {
+            let pct = ((downloaded.saturating_mul(100)) / total_bytes).min(99) as u8;
+            if pct != last_pct {
+                last_pct = pct;
+                on_progress(pct, downloaded, total_bytes);
+            }
+        }
+    }
+    on_progress(99, downloaded, total_bytes.max(downloaded));
     let actual = sha256_hex(&bytes);
     if actual != pack.sha256.to_lowercase() {
         return Err(format!(
@@ -440,6 +462,9 @@ pub async fn download_pack(
         })
     };
     let _ = fs::remove_dir_all(&tmp_dir);
+    if result.is_ok() {
+        on_progress(100, downloaded, total_bytes.max(downloaded));
+    }
 
     result
 }

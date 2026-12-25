@@ -21,6 +21,7 @@ export function VoicePacks({ flash }: { flash: (message: string) => void }) {
   const [packs, setPacks] = useState<VoicePackInfo[]>([]);
   const [engine, setEngine] = useState<VoiceEngineInfo | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [progress, setProgress] = useState<Record<string, number>>({});
 
   const reload = useCallback(async () => {
     try {
@@ -35,8 +36,28 @@ export function VoicePacks({ flash }: { flash: (message: string) => void }) {
     void reload();
   }, [reload]);
 
+  useEffect(() => {
+    if (!isTauri) return;
+    let unlisten: (() => void) | undefined;
+    void import("@tauri-apps/api/event")
+      .then(({ listen }) =>
+        listen<{ id: string; percent: number }>("voice-download-progress", (event) => {
+          const { id, percent } = event.payload;
+          setProgress((prev) => ({ ...prev, [id]: percent }));
+        }),
+      )
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      unlisten?.();
+    };
+  }, []);
+
   const download = async (pack: VoicePackInfo) => {
     setBusy(pack.id);
+    setProgress((prev) => ({ ...prev, [pack.id]: 0 }));
     flash(`Đang tải ${pack.name} (${formatMB(pack.sizeBytes)}), kiểm SHA-256…`);
     try {
       const installed = await voiceApi.download(pack.id);
@@ -50,6 +71,11 @@ export function VoicePacks({ flash }: { flash: (message: string) => void }) {
       flash(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(null);
+      setProgress((prev) => {
+        const next = { ...prev };
+        delete next[pack.id];
+        return next;
+      });
     }
   };
 
@@ -78,6 +104,7 @@ export function VoicePacks({ flash }: { flash: (message: string) => void }) {
 
   const downloadEngine = async () => {
     setBusy("engine");
+    setProgress((prev) => ({ ...prev, engine: 0 }));
     flash("Đang tải bộ máy đọc giọng offline, kiểm SHA-256…");
     try {
       await voiceApi.downloadEngine();
@@ -87,6 +114,11 @@ export function VoicePacks({ flash }: { flash: (message: string) => void }) {
       flash(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(null);
+      setProgress((prev) => {
+        const next = { ...prev };
+        delete next.engine;
+        return next;
+      });
     }
   };
 
@@ -163,12 +195,25 @@ export function VoicePacks({ flash }: { flash: (message: string) => void }) {
               </>
             ) : (
               <button
-                className="flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60"
+                className="relative flex min-w-[116px] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:cursor-wait"
                 disabled={busy === "engine"}
                 onClick={() => void downloadEngine()}
               >
-                <Download size={15} />
-                {busy === "engine" ? "Đang tải…" : "Tải bộ máy"}
+                {busy === "engine" && (
+                  <span
+                    className="absolute inset-y-0 left-0 bg-blue-800/70 transition-all duration-150 ease-out"
+                    style={{ width: `${Math.max(4, progress.engine ?? 0)}%` }}
+                    aria-hidden
+                  />
+                )}
+                <span className="relative z-10 flex items-center gap-1">
+                  <Download size={15} />
+                  {busy === "engine"
+                    ? (progress.engine ?? 0) >= 99
+                      ? "Đang cài…"
+                      : `Đang tải ${progress.engine ?? 0}%`
+                    : "Tải bộ máy"}
+                </span>
               </button>
             )}
           </div>
@@ -231,12 +276,27 @@ export function VoicePacks({ flash }: { flash: (message: string) => void }) {
                   </>
                 ) : (
                   <button
-                    className="flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60"
+                    className={`relative flex min-w-[116px] shrink-0 items-center justify-center overflow-hidden rounded-lg px-3 py-1.5 text-sm font-semibold text-white ${
+                      busy === pack.id ? "bg-blue-300 dark:bg-blue-950" : "bg-blue-600"
+                    }`}
                     disabled={busy === pack.id}
                     onClick={() => void download(pack)}
                   >
-                    <Download size={15} />
-                    {busy === pack.id ? "Đang tải…" : "Tải giọng"}
+                    {busy === pack.id && (
+                      <span
+                        className="absolute inset-y-0 left-0 bg-blue-600 transition-all duration-150 ease-out"
+                        style={{ width: `${Math.max(4, progress[pack.id] ?? 0)}%` }}
+                        aria-hidden
+                      />
+                    )}
+                    <span className="relative z-10 flex items-center gap-1">
+                      <Download size={15} />
+                      {busy === pack.id
+                        ? (progress[pack.id] ?? 0) >= 99
+                          ? "Đang cài…"
+                          : `Đang tải ${progress[pack.id] ?? 0}%`
+                        : "Tải giọng"}
+                    </span>
                   </button>
                 )}
               </div>

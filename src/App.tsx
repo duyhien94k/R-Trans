@@ -11,8 +11,10 @@ import {
   Layers,
   MessageCircle,
   Mic,
+  Monitor,
   Moon,
   Package,
+  RefreshCw,
   Search,
   Settings2,
   Star,
@@ -108,14 +110,19 @@ function MainApp() {
   const [suggestions, setSuggestions] = useState<EntrySummary[]>([]);
   const [showSuggest, setShowSuggest] = useState(false);
   const [results, setResults] = useState<EntrySummary[]>([]);
+  const [searching, setSearching] = useState(false);
   const [searched, setSearched] = useState(false);
   const [detail, setDetail] = useState<EntryDetail | null>(null);
   const [wordOfDay, setWordOfDay] = useState<EntryDetail | null>(null);
   const [packs, setPacks] = useState<PackInfo[]>([]);
   const [remotePacks, setRemotePacks] = useState<RemotePack[]>([]);
+  const [remoteLoading, setRemoteLoading] = useState(false);
+  const [remoteError, setRemoteError] = useState("");
   const [manifestUrl, setManifestUrl] = useState(DEFAULT_MANIFEST_URL);
+  const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [favorites, setFavorites] = useState<FavoriteItem[]>([]);
+  const [themeMode, setThemeMode] = useState<"auto" | "light" | "dark">("auto");
   const [dark, setDark] = useState(false);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
@@ -140,7 +147,7 @@ function MainApp() {
     }, 4500);
   }, []);
 
-  const applyTheme = useCallback((isDark: boolean) => {
+  const applyDarkClass = useCallback((isDark: boolean) => {
     setDark(isDark);
     document.documentElement.classList.toggle("dark", isDark);
     // Favicon đổi theo theme: icon nền trắng (sáng) / xanh đậm (tối).
@@ -148,6 +155,41 @@ function MainApp() {
     if (link) link.href = isDark ? "./icon-dark.png" : "./icon-light.png";
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (meta) meta.content = isDark ? "#0a1128" : "#1d4ed8";
+  }, []);
+
+  const chooseTheme = useCallback(
+    (mode: "auto" | "light" | "dark") => {
+      setThemeMode(mode);
+      const isDark =
+        mode === "dark" ||
+        (mode === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      applyDarkClass(isDark);
+      api.setSetting("theme", mode).catch(() => {});
+    },
+    [applyDarkClass],
+  );
+
+  // Theo dõi thay đổi giao diện hệ thống khi đang ở chế độ Tự động.
+  useEffect(() => {
+    if (themeMode !== "auto") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    applyDarkClass(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => applyDarkClass(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [themeMode, applyDarkClass]);
+
+  const loadRemotePacks = useCallback(async (url: string) => {
+    setRemoteLoading(true);
+    setRemoteError("");
+    try {
+      const remote = await api.fetchRemotePacks(url.trim());
+      setRemotePacks(remote);
+    } catch (e) {
+      setRemoteError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRemoteLoading(false);
+    }
   }, []);
 
   const refreshSideData = useCallback(async () => {
@@ -160,10 +202,18 @@ function MainApp() {
   useEffect(() => {
     refreshSideData().catch((e) => flash(String(e)));
     api.getSetting("theme").then((t) => {
-      applyTheme(t === "dark" || (!t && window.matchMedia("(prefers-color-scheme: dark)").matches));
+      const mode: "auto" | "light" | "dark" =
+        t === "light" || t === "dark" || t === "auto" ? t : "auto";
+      setThemeMode(mode);
+      applyDarkClass(
+        mode === "dark" ||
+          (mode === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches),
+      );
     });
     api.getSetting("manifest_url").then((u) => {
-      if (u && u !== OLD_MANIFEST_URL) setManifestUrl(u);
+      const targetUrl = u && u !== OLD_MANIFEST_URL ? u : DEFAULT_MANIFEST_URL;
+      setManifestUrl(targetUrl);
+      void loadRemotePacks(targetUrl);
     });
     api.getSetting("language").then((saved) => {
       if (isLanguageCode(saved)) setLanguage(saved);
@@ -193,7 +243,27 @@ function MainApp() {
       document.removeEventListener("visibilitychange", checkShared);
       window.removeEventListener("beforeinstallprompt", onInstall);
     };
-  }, [refreshSideData, flash, applyTheme]);
+  }, [refreshSideData, flash, applyDarkClass, loadRemotePacks]);
+
+  // Nhận % tải gói dữ liệu theo thời gian thực từ Rust backend (Android/PC).
+  useEffect(() => {
+    if (!isTauri) return;
+    let unlisten: (() => void) | undefined;
+    void import("@tauri-apps/api/event")
+      .then(({ listen }) =>
+        listen<{ packId: string; percent: number }>("pack-download-progress", (event) => {
+          const { packId, percent } = event.payload;
+          setDownloadProgress((prev) => ({ ...prev, [packId]: percent }));
+        }),
+      )
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      unlisten?.();
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -220,8 +290,9 @@ function MainApp() {
   };
 
   const toggleTheme = () => {
-    applyTheme(!dark);
-    api.setSetting("theme", !dark ? "dark" : "light").catch(() => {});
+    const next: "auto" | "light" | "dark" =
+      themeMode === "auto" ? "light" : themeMode === "light" ? "dark" : "auto";
+    chooseTheme(next);
   };
 
   const directionFilter = useCallback(
@@ -234,33 +305,43 @@ function MainApp() {
     [direction],
   );
 
+  const runSearch = useCallback(
+    async (q: string, isCancelled: () => boolean) => {
+      setSearching(true);
+      try {
+        const res = await api.search(q, 30, language);
+        if (isCancelled()) return;
+        const filtered = directionFilter(res);
+        setResults(filtered);
+        setSuggestions(filtered.slice(0, 8));
+        setSearched(true);
+      } catch (e) {
+        if (!isCancelled()) flash(String(e));
+      } finally {
+        if (!isCancelled()) setSearching(false);
+      }
+    },
+    [language, directionFilter, flash],
+  );
+
   useEffect(() => {
     if (!query.trim()) {
       setSuggestions([]);
       setResults([]);
+      setSearching(false);
       setSearched(false);
       return;
     }
     let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      try {
-        const [sug, res] = await Promise.all([
-          api.suggest(query, 8, language),
-          api.search(query, 30, language),
-        ]);
-        if (cancelled) return;
-        setSuggestions(directionFilter(sug));
-        setResults(directionFilter(res));
-        setSearched(true);
-      } catch (e) {
-        if (!cancelled) flash(String(e));
-      }
-    }, 200);
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      void runSearch(query, () => cancelled);
+    }, 180);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, language, directionFilter, flash]);
+  }, [query, runSearch]);
 
   const openEntry = useCallback(
     async (packId: string, entryId: number) => {
@@ -321,30 +402,24 @@ function MainApp() {
     listenOnce(locale, (text) => setQuery(text), flash, () => setListening(false));
   };
 
-  const handleFetchRemote = async () => {
-    setBusy("fetch");
-    try {
-      await api.setSetting("manifest_url", manifestUrl.trim());
-      const remote = await api.fetchRemotePacks(manifestUrl.trim());
-      setRemotePacks(remote);
-      flash(`Manifest có ${remote.length} gói dữ liệu.`);
-    } catch (e) {
-      flash(String(e));
-    } finally {
-      setBusy("");
-    }
-  };
-
   const handleDownload = async (pack: RemotePack) => {
     setBusy(`dl-${pack.id}`);
+    setDownloadProgress((prev) => ({ ...prev, [pack.id]: 0 }));
     try {
-      const installed = await api.downloadPack(manifestUrl.trim(), pack.id);
+      const installed = await api.downloadPack(manifestUrl.trim(), pack.id, (pct) => {
+        setDownloadProgress((prev) => ({ ...prev, [pack.id]: pct }));
+      });
       flash(`Đã cài "${installed.name}" (${installed.entryCount} mục từ).`);
       await refreshSideData();
     } catch (e) {
       flash(String(e));
     } finally {
       setBusy("");
+      setDownloadProgress((prev) => {
+        const next = { ...prev };
+        delete next[pack.id];
+        return next;
+      });
     }
   };
 
@@ -493,36 +568,42 @@ function MainApp() {
       </section>
 
       <section className={cardClass}>
-        <h3 className="font-bold">Tải gói dữ liệu về máy</h3>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          App đọc file manifest JSON (danh sách gói + link tải + SHA-256), tải gói về, kiểm
-          tra SHA-256 rồi mới cài vào máy để dùng offline. Nguồn và giấy phép
-          từng gói ghi ngay dưới tên gói và trong DATA_SOURCES.md.
-        </p>
-        <label className="mt-3 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-          URL manifest
-        </label>
-        <div className="mt-1 flex flex-col gap-2 sm:flex-row">
-          <input
-            value={manifestUrl}
-            onChange={(e) => setManifestUrl(e.target.value)}
-            className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600 dark:border-slate-700 dark:bg-slate-950"
-            placeholder="https://…/manifest.json"
-          />
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-bold">Tải gói dữ liệu về máy</h3>
           <button
-            className="shrink-0 rounded-xl bg-blue-700 px-4 py-2 font-medium text-white hover:bg-blue-800 disabled:opacity-50"
-            onClick={handleFetchRemote}
-            disabled={busy === "fetch"}
+            className="flex shrink-0 items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200 disabled:opacity-50 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+            onClick={() => void loadRemotePacks(manifestUrl)}
+            disabled={remoteLoading}
+            title="Làm mới danh sách gói"
           >
-            {busy === "fetch" ? "Đang tải…" : "Xem danh sách gói"}
+            <RefreshCw size={13} className={remoteLoading ? "animate-spin" : ""} />
+            {remoteLoading ? "Đang tải…" : "Làm mới"}
           </button>
         </div>
+        {remoteLoading && remotePacks.length === 0 && (
+          <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
+            Đang tải danh sách gói dữ liệu…
+          </p>
+        )}
+        {!remoteLoading && remoteError && remotePacks.length === 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-red-600 dark:text-red-400">
+            <span className="min-w-0 flex-1">{remoteError}</span>
+            <button
+              className="shrink-0 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-medium text-white"
+              onClick={() => void loadRemotePacks(manifestUrl)}
+            >
+              Thử lại
+            </button>
+          </div>
+        )}
         {remotePacks.length > 0 && (
-          <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+          <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
             {remotePacks.map((p) => {
               const installed = packs.find((x) => x.id === p.id);
               const updateAvailable = !!installed && hasPackUpdate(installed.version, p.version);
               const upToDate = !!installed && !updateAvailable;
+              const isDownloading = busy === `dl-${p.id}`;
+              const pct = downloadProgress[p.id] ?? 0;
               return (
                 <li key={p.id} className="flex items-center gap-2 py-2.5">
                   <div className="min-w-0 flex-1">
@@ -542,13 +623,34 @@ function MainApp() {
                     className={
                       upToDate
                         ? "flex shrink-0 cursor-default items-center gap-1.5 rounded-xl bg-slate-200 px-3 py-2 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400"
-                        : "flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50"
+                        : `relative flex min-w-[116px] shrink-0 items-center justify-center overflow-hidden rounded-xl px-3 py-2 text-sm font-semibold text-white transition-colors ${
+                            isDownloading
+                              ? "cursor-wait bg-blue-300 dark:bg-blue-950"
+                              : "bg-blue-700 hover:bg-blue-800"
+                          }`
                     }
                     onClick={() => handleDownload(p)}
-                    disabled={upToDate || busy === `dl-${p.id}`}
+                    disabled={upToDate || isDownloading}
                   >
-                    {upToDate ? <Check size={15} /> : <Download size={15} />}
-                    {busy === `dl-${p.id}` ? "Đang tải…" : upToDate ? "Đã cài" : updateAvailable ? "Cập nhật" : "Tải về"}
+                    {isDownloading && (
+                      <span
+                        className="absolute inset-y-0 left-0 bg-blue-600 transition-all duration-150 ease-out"
+                        style={{ width: `${Math.max(4, pct)}%` }}
+                        aria-hidden
+                      />
+                    )}
+                    <span className="relative z-10 flex items-center gap-1.5">
+                      {upToDate ? <Check size={15} /> : <Download size={15} />}
+                      {isDownloading
+                        ? pct >= 99
+                          ? "Đang cài…"
+                          : `Đang tải ${pct}%`
+                        : upToDate
+                          ? "Đã cài"
+                          : updateAvailable
+                            ? "Cập nhật"
+                            : "Tải về"}
+                    </span>
                   </button>
                 </li>
               );
@@ -626,32 +728,36 @@ function MainApp() {
     <div className="space-y-3">
       <section className={cardClass}>
         <h3 className="font-bold">Giao diện</h3>
-        <div className="mt-2 flex gap-2">
+        <div className="mt-2 flex flex-wrap gap-2">
           <button
-            onClick={() => {
-              applyTheme(false);
-              api.setSetting("theme", "light").catch(() => {});
-            }}
+            onClick={() => chooseTheme("auto")}
             className={`flex items-center gap-1.5 rounded-xl px-4 py-2 font-medium ${
-              !dark ? "bg-blue-700 text-white" : "bg-slate-100 dark:bg-slate-800"
+              themeMode === "auto" ? "bg-blue-700 text-white" : "bg-slate-100 dark:bg-slate-800"
+            }`}
+          >
+            <Monitor size={16} /> Tự động
+          </button>
+          <button
+            onClick={() => chooseTheme("light")}
+            className={`flex items-center gap-1.5 rounded-xl px-4 py-2 font-medium ${
+              themeMode === "light" ? "bg-blue-700 text-white" : "bg-slate-100 dark:bg-slate-800"
             }`}
           >
             <Sun size={16} /> Sáng
           </button>
           <button
-            onClick={() => {
-              applyTheme(true);
-              api.setSetting("theme", "dark").catch(() => {});
-            }}
+            onClick={() => chooseTheme("dark")}
             className={`flex items-center gap-1.5 rounded-xl px-4 py-2 font-medium ${
-              dark ? "bg-blue-700 text-white" : "bg-slate-100 dark:bg-slate-800"
+              themeMode === "dark" ? "bg-blue-700 text-white" : "bg-slate-100 dark:bg-slate-800"
             }`}
           >
             <Moon size={16} /> Tối
           </button>
         </div>
         <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-          Logo và icon tự đổi theo giao diện sáng/tối. Dữ liệu lưu trên máy này, không cần tài khoản.
+          {themeMode === "auto"
+            ? `Đang theo hệ thống (${dark ? "tối" : "sáng"}). Logo và icon tự đổi theo giao diện.`
+            : "Logo và icon tự đổi theo giao diện sáng/tối. Dữ liệu lưu trên máy này, không cần tài khoản."}
         </p>
       </section>
       {packsSection}
@@ -708,8 +814,14 @@ function MainApp() {
             onClick={toggleTheme}
             className="flex w-full items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 text-sm font-medium dark:bg-slate-800"
           >
-            {dark ? <Sun size={16} /> : <Moon size={16} />}
-            Giao diện {dark ? "sáng" : "tối"}
+            {themeMode === "auto" ? (
+              <Monitor size={16} />
+            ) : dark ? (
+              <Moon size={16} />
+            ) : (
+              <Sun size={16} />
+            )}
+            Giao diện: {themeMode === "auto" ? "Tự động" : dark ? "Tối" : "Sáng"}
           </button>
         </div>
       </aside>
@@ -722,10 +834,16 @@ function MainApp() {
           <button
             className="flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-2 text-sm font-medium dark:bg-slate-800"
             onClick={toggleTheme}
-            aria-label="Đổi giao diện sáng/tối"
+            aria-label="Đổi giao diện tự động/sáng/tối"
           >
-            {dark ? <Sun size={16} /> : <Moon size={16} />}
-            {dark ? "Sáng" : "Tối"}
+            {themeMode === "auto" ? (
+              <Monitor size={16} />
+            ) : dark ? (
+              <Moon size={16} />
+            ) : (
+              <Sun size={16} />
+            )}
+            {themeMode === "auto" ? "Tự động" : dark ? "Tối" : "Sáng"}
           </button>
         </header>
 
@@ -759,10 +877,19 @@ function MainApp() {
                   />
                   <input
                     ref={searchRef}
+                    type="text"
+                    enterKeyHint="search"
                     value={query}
                     onChange={(e) => {
                       setQuery(e.target.value);
                       setShowSuggest(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && query.trim()) {
+                        e.preventDefault();
+                        setShowSuggest(false);
+                        void runSearch(query, () => false);
+                      }
                     }}
                     onFocus={() => setShowSuggest(true)}
                     onBlur={() => window.setTimeout(() => setShowSuggest(false), 150)}
@@ -971,6 +1098,10 @@ function MainApp() {
                         )}
                       </section>
                     </div>
+                  ) : searching && results.length === 0 ? (
+                    <p className={`${cardClass} text-sm text-slate-500 dark:text-slate-400`}>
+                      Đang tra cứu “{query}”…
+                    </p>
                   ) : searched && results.length === 0 ? (
                     <p className={cardClass}>
                       Không tìm thấy “{query}” trong các gói đã cài. Thử gõ ngắn hơn, đổi chiều

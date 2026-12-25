@@ -273,8 +273,12 @@ export const api = {
     if (!isTauri) return fetchWebRemotePacks(manifestUrl);
     return invoke("fetch_remote_packs", { manifestUrl });
   },
-  async downloadPack(manifestUrl: string, packId: string): Promise<PackInfo> {
-    if (!isTauri) return downloadWebPack(manifestUrl, packId);
+  async downloadPack(
+    manifestUrl: string,
+    packId: string,
+    onProgress?: (percent: number) => void,
+  ): Promise<PackInfo> {
+    if (!isTauri) return downloadWebPack(manifestUrl, packId, onProgress);
     return invoke("download_pack", { manifestUrl, packId });
   },
   async importPack(path: string): Promise<PackInfo> {

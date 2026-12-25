@@ -103,6 +103,7 @@ export async function fetchWebRemotePacks(manifestUrl: string): Promise<RemotePa
 export async function downloadWebPack(
   manifestUrl: string,
   packId: string,
+  onProgress?: (percent: number) => void,
 ): Promise<PackInfo> {
   const packs = await fetchWebRemotePacks(manifestUrl);
   const pack = packs.find((p) => p.id === packId);
@@ -111,7 +112,40 @@ export async function downloadWebPack(
     throw new Error("Gói này chưa có bản entries JSON cho PWA.");
   const resp = await fetch(pack.entriesUrl);
   if (!resp.ok) throw new Error(`Tải gói trả lỗi HTTP ${resp.status}`);
-  const buf = await resp.arrayBuffer();
+  const total = Number(resp.headers.get("content-length")) || pack.sizeBytes || 0;
+  let buf: ArrayBuffer;
+  if (resp.body && onProgress) {
+    onProgress(0);
+    const reader = resp.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    let lastPct = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        chunks.push(value);
+        received += value.byteLength;
+        if (total > 0) {
+          const pct = Math.min(99, Math.round((received * 100) / total));
+          if (pct !== lastPct) {
+            lastPct = pct;
+            onProgress(pct);
+          }
+        }
+      }
+    }
+    const merged = new Uint8Array(received);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    buf = merged.buffer;
+    onProgress(99);
+  } else {
+    buf = await resp.arrayBuffer();
+  }
   if (pack.entriesSha256) {
     const actual = await sha256Hex(buf);
     if (actual !== pack.entriesSha256.toLowerCase())
