@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, test]
     tags: ["v*"]
     paths:
       - "src/**"
@@ -121,19 +121,26 @@ jobs:
           name: tu-dien-offline-android-apk
           path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
-      - name: Đăng APK lên release preview (tải công khai)
-        if: github.ref == 'refs/heads/main'
+      - name: Đăng APK lên release preview / test-preview (tải công khai)
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/test'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
-          APK="$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -print -quit)"
-          echo "APK: $APK"
-          cp "$APK" RTrans-preview.apk
-          if ! gh release view preview >/dev/null 2>&1; then
-            gh release create preview --prerelease \
-              --title "R-Trans preview (APK + PC)" \
-              --notes "Bản preview build tự động từ nhánh main: APK Android, Windows, Linux, macOS. Chưa ký số thương mại." || true
+          TAG="preview"
+          TITLE="R-Trans preview (APK + PC)"
+          NOTES="Bản preview build tự động từ nhánh main: APK Android, Windows, Linux, macOS. Chưa ký số thương mại."
+          if [ "${{ github.ref }}" = "refs/heads/test" ]; then
+            TAG="test-preview"
+            TITLE="R-Trans test-preview (nhánh test)"
+            NOTES="Bản thử nghiệm build tự động từ nhánh test — không ảnh hưởng nhánh main."
           fi
-          gh release upload preview RTrans-preview.apk --clobber
-          echo "Đã đăng: https://github.com/duyhien94k/R-Trans/releases/download/preview/RTrans-preview.apk"
+          APK="$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -print -quit)"
+          echo "APK: $APK -> release $TAG"
+          cp "$APK" RTrans-preview.apk
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --prerelease --target "${{ github.ref_name }}" \
+              --title "$TITLE" --notes "$NOTES" || true
+          fi
+          gh release upload "$TAG" RTrans-preview.apk --clobber
+          echo "Đã đăng: https://github.com/duyhien94k/R-Trans/releases/download/$TAG/RTrans-preview.apk"

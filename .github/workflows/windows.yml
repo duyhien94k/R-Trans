@@ -3,7 +3,7 @@ name: Build Windows
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, test]
     paths:
       - "src/**"
       - "public/**"
@@ -61,22 +61,29 @@ jobs:
           tail -200 build-desktop.log >> "$GITHUB_STEP_SUMMARY" || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           tail -40 build-desktop.log | while IFS= read -r line; do echo "::error::$line"; done || true
-      - name: Đăng bản Windows lên release preview (tên file cố định)
-        if: github.ref == 'refs/heads/main'
+      - name: Đăng bản Windows lên release preview / test-preview
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/test'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
+          TAG="preview"
+          TITLE="R-Trans preview (APK + PC)"
+          NOTES="Bản preview build tự động từ nhánh main: APK Android, Windows, Linux, macOS. Chưa ký số thương mại."
+          if [ "${{ github.ref }}" = "refs/heads/test" ]; then
+            TAG="test-preview"
+            TITLE="R-Trans test-preview (nhánh test)"
+            NOTES="Bản thử nghiệm build tự động từ nhánh test — không ảnh hưởng nhánh main."
+          fi
           mkdir -p out-pc
           pick() { find src-tauri/target -path '*bundle*' -name "$1" -type f -print -quit; }
           cp "$(pick '*-setup.exe')" out-pc/RTrans-windows-x64-setup.exe
           cp "$(pick '*.msi')" out-pc/RTrans-windows-x64.msi
           ls -lh out-pc
-          if ! gh release view preview >/dev/null 2>&1; then
-            gh release create preview --prerelease \
-              --title "R-Trans preview (APK + PC)" \
-              --notes "Bản preview build tự động từ nhánh main: APK Android, Windows, Linux, macOS. Chưa ký số thương mại." || true
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --prerelease --target "${{ github.ref_name }}" \
+              --title "$TITLE" --notes "$NOTES" || true
           fi
-          gh release upload preview out-pc/* --clobber
-          echo "Đã đăng bản Windows lên release preview."
+          gh release upload "$TAG" out-pc/* --clobber
+          echo "Đã đăng bản Windows lên release $TAG."
