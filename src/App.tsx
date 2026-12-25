@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   BookOpen,
-  Check,
   Clock,
   Download,
   FolderOpen,
@@ -498,85 +497,21 @@ function MainApp() {
     </div>
   );
 
-  const packsSection = (
-    <div className="space-y-3">
-      <section className={cardClass}>
-        <h3 className="font-bold">Gói đã cài trên máy (offline)</h3>
-        {packs.length === 0 ? (
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Chưa có gói nào. Tải từ manifest bên dưới hoặc import file pack có sẵn.
-          </p>
-        ) : (
-          <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
-            {packs.map((p) => (
-              <li key={p.id} className="flex items-center gap-2 py-2.5">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">{p.name || p.id}</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {langPairLabel(p.langPair)} · v{p.version} ·{" "}
-                    {p.entryCount.toLocaleString("vi-VN")} mục từ · {formatSize(p.sizeBytes)}
-                  </p>
-                </div>
-                <button
-                  className="rounded-lg p-2 text-red-600 hover:bg-red-50 dark:hover:bg-slate-800"
-                  onClick={() => handleDeletePack(p)}
-                  aria-label={`Xoá gói ${p.name}`}
-                  title="Xoá gói khỏi máy"
-                >
-                  <Trash2 size={17} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <button
-          className="mt-3 flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 font-medium text-white disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900"
-          onClick={handleImport}
-          disabled={busy === "import"}
-        >
-          <FolderOpen size={17} />
-          {busy === "import" ? "Đang import…" : "Import file pack (.zip / .db) từ máy"}
-        </button>
-      </section>
-
-      <section className={cardClass}>
-        <h3 className="font-bold">Danh mục từ điển offline</h3>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Mỗi ngôn ngữ là một gói tải riêng về máy (tra hai chiều với tiếng Việt), không cần
-          tải hết. App không đóng gói sẵn dữ liệu để nhẹ máy; cần ngôn ngữ nào thì tải gói đó
-          từ manifest bên dưới.
-        </p>
-        <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
-          {LANGUAGE_OPTIONS.filter((o) => o.code !== "all").map((option) => {
-            const hasPack = packs.some(
-              (p) => p.langPair === `${option.code}-vi` || p.langPair === `vi-${option.code}`,
-            );
-            return (
-              <li key={option.code} className="flex items-center gap-2 py-2.5">
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold">
-                    {option.flag} {option.label} ↔ 🇻🇳 Việt
-                  </p>
-                  <p className="truncate text-xs text-slate-500 dark:text-slate-400">{option.sourceNote}</p>
-                </div>
-                <span
-                  className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
-                    hasPack
-                      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200"
-                      : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                  }`}
-                >
-                  {hasPack ? "Đã cài gói" : "Chưa cài"}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-
+  const packsSection = (() => {
+    // Hợp nhất danh sách gói từ remotePacks và gói đã cài (phòng khi offline).
+    const mergedPacks = remotePacks.length
+      ? remotePacks
+      : packs.map((p) => ({
+          ...p,
+          url: "",
+          sha256: "",
+          source: undefined,
+          license: undefined,
+        }));
+    return (
       <section className={cardClass}>
         <div className="flex items-center justify-between gap-2">
-          <h3 className="font-bold">Tải gói dữ liệu về máy</h3>
+          <h3 className="font-bold">Danh mục từ điển offline</h3>
           <button
             className="flex shrink-0 items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200 disabled:opacity-50 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
             onClick={() => void loadRemotePacks(manifestUrl)}
@@ -587,13 +522,27 @@ function MainApp() {
             {remoteLoading ? "Đang tải…" : "Làm mới"}
           </button>
         </div>
-        {remoteLoading && remotePacks.length === 0 && (
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          Tải riêng từng gói theo nhu cầu (kiểm SHA-256 trước khi cài, xoá được khi
+          không dùng). Đã cài {packs.length} gói ({totalEntries.toLocaleString("vi-VN")} mục từ).
+        </p>
+        {isTauri && (
+          <button
+            className="mt-2 flex items-center gap-1.5 rounded-lg border border-blue-600 px-3 py-1.5 text-sm font-semibold text-blue-700 disabled:opacity-60 dark:text-blue-300"
+            onClick={handleImport}
+            disabled={busy === "import"}
+          >
+            <FolderOpen size={15} />
+            {busy === "import" ? "Đang import…" : "Import file pack (.zip / .db) từ máy"}
+          </button>
+        )}
+        {remoteLoading && mergedPacks.length === 0 && (
           <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
             Đang tải danh sách gói dữ liệu…
           </p>
         )}
         {!remoteLoading && remoteError && remotePacks.length === 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-red-600 dark:text-red-400">
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-red-50 p-2.5 text-sm text-red-600 dark:bg-red-950/40 dark:text-red-400">
             <span className="min-w-0 flex-1">{remoteError}</span>
             <button
               className="shrink-0 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-medium text-white"
@@ -603,70 +552,98 @@ function MainApp() {
             </button>
           </div>
         )}
-        {remotePacks.length > 0 && (
-          <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
-            {remotePacks.map((p) => {
+        {mergedPacks.length > 0 && (
+          <ul className="mt-3 space-y-2">
+            {mergedPacks.map((p) => {
               const installed = packs.find((x) => x.id === p.id);
-              const updateAvailable = !!installed && hasPackUpdate(installed.version, p.version);
+              const updateAvailable =
+                !!installed && !!p.url && hasPackUpdate(installed.version, p.version);
               const upToDate = !!installed && !updateAvailable;
               const isDownloading = busy === `dl-${p.id}`;
               const pct = downloadProgress[p.id] ?? 0;
               return (
-                <li key={p.id} className="flex items-center gap-2 py-2.5">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold">{p.name || p.id}</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {langPairLabel(p.langPair)} · v{p.version} ·{" "}
-                      {p.entryCount.toLocaleString("vi-VN")} mục từ · {formatSize(p.sizeBytes)}
-                      {installed ? ` · đã cài v${installed.version}` : ""}
-                    </p>
-                    {(p.source || p.license) && (
-                      <p className="text-xs text-slate-400 dark:text-slate-500">
-                        Nguồn: {p.source} · Giấy phép: {p.license}
+                <li
+                  key={p.id}
+                  className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"
+                >
+                  <div className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold">{p.name || p.id}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {langPairLabel(p.langPair)} · v{p.version} ·{" "}
+                        {p.entryCount.toLocaleString("vi-VN")} mục từ · {formatSize(p.sizeBytes)}
                       </p>
-                    )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {upToDate ? (
+                        <>
+                          <span className="whitespace-nowrap rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">
+                            Đã cài
+                          </span>
+                          <button
+                            className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-white px-2.5 py-1.5 text-sm font-medium text-red-600 dark:bg-slate-900"
+                            onClick={() => installed && handleDeletePack(installed)}
+                            aria-label={`Xoá gói ${p.name}`}
+                          >
+                            <Trash2 size={15} /> Xoá
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          {installed && (
+                            <button
+                              className="flex shrink-0 items-center justify-center rounded-lg bg-white p-1.5 text-red-600 dark:bg-slate-900"
+                              onClick={() => handleDeletePack(installed)}
+                              aria-label={`Xoá gói ${p.name}`}
+                              title="Xoá gói khỏi máy"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
+                          <button
+                            className={`relative flex w-[128px] shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg px-2 py-1.5 text-sm font-semibold tabular-nums text-white transition-colors ${
+                              isDownloading
+                                ? "cursor-wait bg-blue-300 dark:bg-blue-950"
+                                : "bg-blue-700 hover:bg-blue-800"
+                            }`}
+                            onClick={() => handleDownload(p)}
+                            disabled={isDownloading || !p.url}
+                          >
+                            {isDownloading && (
+                              <span
+                                className="absolute inset-y-0 left-0 bg-blue-600 transition-all duration-150 ease-out"
+                                style={{ width: `${Math.max(4, pct)}%` }}
+                                aria-hidden
+                              />
+                            )}
+                            <span className="relative z-10 flex items-center gap-1">
+                              <Download size={14} className="shrink-0" />
+                              {isDownloading
+                                ? pct >= 99
+                                  ? "Đang cài…"
+                                  : `Đang tải ${pct}%`
+                                : updateAvailable
+                                  ? "Cập nhật"
+                                  : "Tải về"}
+                            </span>
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                  <button
-                    className={
-                      upToDate
-                        ? "flex shrink-0 cursor-default items-center gap-1.5 rounded-xl bg-slate-200 px-3 py-2 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400"
-                        : `relative flex min-w-[116px] shrink-0 items-center justify-center overflow-hidden rounded-xl px-3 py-2 text-sm font-semibold text-white transition-colors ${
-                            isDownloading
-                              ? "cursor-wait bg-blue-300 dark:bg-blue-950"
-                              : "bg-blue-700 hover:bg-blue-800"
-                          }`
-                    }
-                    onClick={() => handleDownload(p)}
-                    disabled={upToDate || isDownloading}
-                  >
-                    {isDownloading && (
-                      <span
-                        className="absolute inset-y-0 left-0 bg-blue-600 transition-all duration-150 ease-out"
-                        style={{ width: `${Math.max(4, pct)}%` }}
-                        aria-hidden
-                      />
-                    )}
-                    <span className="relative z-10 flex items-center gap-1.5">
-                      {upToDate ? <Check size={15} /> : <Download size={15} />}
-                      {isDownloading
-                        ? pct >= 99
-                          ? "Đang cài…"
-                          : `Đang tải ${pct}%`
-                        : upToDate
-                          ? "Đã cài"
-                          : updateAvailable
-                            ? "Cập nhật"
-                            : "Tải về"}
-                    </span>
-                  </button>
+                  {(p.source || p.license) && (
+                    <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+                      Nguồn: {p.source} · Giấy phép: {p.license}
+                    </p>
+                  )}
                 </li>
               );
             })}
           </ul>
         )}
       </section>
-    </div>
-  );
+    );
+  })();
 
   const historySection = (
     <div className="space-y-3">
