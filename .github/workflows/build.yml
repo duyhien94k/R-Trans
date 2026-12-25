@@ -57,7 +57,10 @@ jobs:
         run: |
           set -o pipefail
           npm run tauri build -- ${{ matrix.build-args }} 2>&1 | tee build-desktop.log
-          find src-tauri/target -path '*bundle*' -type f | head -30
+          # Khong dung 'find | head': pipefail + SIGPIPE (Broken pipe) lam job do
+          # du dong goi thanh cong khi bundle co nhieu file (AppDir Linux).
+          find src-tauri/target -path '*bundle*' -type f > /tmp/bundle-list.txt
+          head -30 /tmp/bundle-list.txt
       - name: Hiện cuối log build (khi fail)
         if: failure()
         shell: bash
@@ -75,7 +78,7 @@ jobs:
         run: |
           set -eu
           mkdir -p out-pc
-          pick() { find src-tauri/target -path '*bundle*' -name "$1" -type f | head -1; }
+          pick() { find src-tauri/target -path '*bundle*' -name "$1" -type f -print -quit; }
           case "${{ matrix.label }}" in
             windows)
               cp "$(pick '*-setup.exe')" out-pc/RTrans-windows-x64-setup.exe
@@ -198,7 +201,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
-          APK="$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)"
+          APK="$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -print -quit)"
           echo "APK: $APK"
           cp "$APK" RTrans-preview.apk
           if ! gh release view preview >/dev/null 2>&1; then
