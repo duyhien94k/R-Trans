@@ -7,6 +7,7 @@ import {
   type TranslateLang,
   type TranslateResult,
 } from "./api";
+import { speakText } from "./tts";
 
 const LOCALES: Record<string, string> = {
   vi: "vi-VN",
@@ -86,11 +87,8 @@ export default function QuickTranslate() {
   const canReplace = payload?.mode === "replace" && payload?.editable === true && !!result;
 
   const speak = () => {
-    if (!result || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(result.translated);
-    utter.lang = LOCALES[target] ?? "vi-VN";
-    window.speechSynthesis.speak(utter);
+    if (!result) return;
+    speakText(result.translated, LOCALES[target] ?? "vi-VN", setMessage);
   };
 
   return (

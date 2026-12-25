@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   BookOpen,
+  Check,
   Clock,
   Download,
   Languages,
@@ -28,6 +29,8 @@ import {
   type RemotePack,
 } from "./api";
 import TranslateTab from "./TranslateTab";
+import { speakText } from "./tts";
+import { hasPackUpdate } from "./version";
 import QuickTranslate from "./QuickTranslate";
 import { desktopApi } from "./api";
 import {
@@ -47,13 +50,10 @@ function formatSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-function speak(text: string, langPair: string) {
-  if (!("speechSynthesis" in window)) return;
-  window.speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(text);
+function speak(text: string, langPair: string, onError: (msg: string) => void) {
   // Đọc đúng giọng theo ngôn ngữ của từ: en-GB/en-US/zh-CN/ja-JP/ko-KR/vi-VN.
-  utter.lang = sourceLocale(langPair);
-  window.speechSynthesis.speak(utter);
+  // Android dùng TTS native qua cầu nối AndroidTts (xem tts.ts).
+  speakText(text, sourceLocale(langPair), onError);
 }
 
 export default function App() {
@@ -334,7 +334,7 @@ function MainApp() {
         </div>
         <button
           className="rounded-lg p-2 hover:bg-stone-100 dark:hover:bg-stone-800"
-          onClick={() => speak(detail.headword, detail.langPair)}
+          onClick={() => speak(detail.headword, detail.langPair, flash)}
           aria-label="Đọc phát âm"
           title="Đọc phát âm"
         >
@@ -768,6 +768,11 @@ function MainApp() {
               <ul className="mt-3 divide-y divide-stone-100 dark:divide-stone-800">
                 {remotePacks.map((p) => {
                   const installed = packs.find((x) => x.id === p.id);
+                  // Chỉ hiện "Cập nhật" khi bản trên mạng mới hơn thật;
+                  // đã cài cùng/mới hơn thì nút "Đã cài" mờ, không bấm được.
+                  const updateAvailable =
+                    !!installed && hasPackUpdate(installed.version, p.version);
+                  const upToDate = !!installed && !updateAvailable;
                   return (
                     <li key={p.id} className="flex items-center gap-2 py-2.5">
                       <div className="min-w-0 flex-1">
@@ -780,12 +785,22 @@ function MainApp() {
                         </p>
                       </div>
                       <button
-                        className="flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+                        className={
+                          upToDate
+                            ? "flex shrink-0 cursor-default items-center gap-1.5 rounded-xl bg-stone-200 px-3 py-2 text-sm font-medium text-stone-500 dark:bg-stone-800 dark:text-stone-400"
+                            : "flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+                        }
                         onClick={() => handleDownload(p)}
-                        disabled={busy === `dl-${p.id}`}
+                        disabled={upToDate || busy === `dl-${p.id}`}
                       >
-                        <Download size={15} />
-                        {busy === `dl-${p.id}` ? "Đang tải…" : installed ? "Cập nhật" : "Tải về"}
+                        {upToDate ? <Check size={15} /> : <Download size={15} />}
+                        {busy === `dl-${p.id}`
+                          ? "Đang tải…"
+                          : upToDate
+                            ? "Đã cài"
+                            : updateAvailable
+                              ? "Cập nhật"
+                              : "Tải về"}
                       </button>
                     </li>
                   );

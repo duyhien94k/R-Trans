@@ -12,6 +12,7 @@ import {
   type TranslateResult,
   type WordbookItem,
 } from "./api";
+import { speakText } from "./tts";
 
 const LANGS: { code: TranslateLang; label: string; locale: string }[] = [
   { code: "vi", label: "Tiếng Việt", locale: "vi-VN" },
@@ -33,12 +34,9 @@ const PRESETS: { name: string; baseUrl: string; model: string }[] = [
   { name: "Tùy chỉnh", baseUrl: "", model: "" },
 ];
 
-function speakText(text: string, lang: string) {
-  if (!("speechSynthesis" in window) || !text) return;
-  window.speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = LANGS.find((l) => l.code === lang)?.locale ?? "vi-VN";
-  window.speechSynthesis.speak(utter);
+function speakResult(text: string, lang: string, onError: (msg: string) => void) {
+  // Android dùng TTS native qua cầu nối AndroidTts (xem tts.ts).
+  speakText(text, LANGS.find((l) => l.code === lang)?.locale ?? "vi-VN", onError);
 }
 
 const selectClass =
@@ -267,7 +265,7 @@ export default function TranslateTab({
               <span className="flex-1" />
               <button
                 className="rounded-lg p-1.5 hover:bg-stone-200 dark:hover:bg-stone-800"
-                onClick={() => speakText(result.translated, result.targetLang)}
+                onClick={() => speakResult(result.translated, result.targetLang, flash)}
                 aria-label="Đọc bản dịch"
                 title="Đọc bản dịch"
               >

@@ -4,10 +4,21 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import java.io.File
 
 class MainActivity : TauriActivity() {
+  // TTS native: WebView Android thường không có speechSynthesis nên nút
+  // loa không ra tiếng. Gắn cầu nối AndroidTts (TextToSpeech) để giao
+  // diện gọi đọc phát âm theo locale. Tạo sớm để sẵn sàng khi bấm loa.
+  private val ttsBridge by lazy { TtsBridge(this) }
+
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    webView.addJavascriptInterface(ttsBridge, "AndroidTts")
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     handleSharedText(intent)
