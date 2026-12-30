@@ -45,7 +45,11 @@ jobs:
           path: data/full/cache
           key: full-data-sources-v1
       - name: Build PWA + đóng gói dữ liệu cùng trang
+        env:
+          VITE_GIT_SHA: ${{ github.sha }}
         run: |
+          BASE="$(python3 -c "import json; v=json.load(open('package.json'))['version'].split('.'); print(v[0]+'.'+v[1])")"
+          export VITE_APP_VERSION="$BASE.${{ github.run_number }}"
           npm run build
           python3 scripts/build_full_data.py --out data/full
           python3 scripts/build_data_release.py --full-dir data/full --out dist/data --base-url data

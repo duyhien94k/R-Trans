@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, test]
+    tags: ["v*"]
     paths:
       - "src/**"
       - "public/**"
@@ -44,7 +45,7 @@ jobs:
       - name: Cài thư viện hệ thống (Linux)
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev libdbus-1-dev
       - run: npm ci
       - name: Nâng phiên bản tự động theo run_number
         run: python3 scripts/bump_version.py "${{ github.run_number }}"
@@ -65,7 +66,7 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           tail -40 build-desktop.log | while IFS= read -r line; do echo "::error::$line"; done || true
       - name: Đăng bản Linux lên release preview / test-preview
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/test'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/test' || startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -73,20 +74,30 @@ jobs:
           set -eu
           TAG="preview"
           TITLE="R-Trans preview (APK + PC)"
-          NOTES="Bản preview build tự động từ nhánh main: APK Android, Windows, Linux, macOS. Chưa ký số thương mại."
+          PRERELEASE="--prerelease"
           if [ "${{ github.ref }}" = "refs/heads/test" ]; then
             TAG="test-preview"
             TITLE="R-Trans test-preview (nhánh test)"
-            NOTES="Bản thử nghiệm build tự động từ nhánh test — không ảnh hưởng nhánh main."
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+            TITLE="R-Trans ${{ github.ref_name }}"
+            case "$TAG" in *-*) PRERELEASE="--prerelease" ;; *) PRERELEASE="" ;; esac
           fi
           mkdir -p out-pc
           pick() { find src-tauri/target -path '*bundle*' -name "$1" -type f -print -quit; }
           cp "$(pick '*.AppImage')" out-pc/RTrans-linux-x86_64.AppImage
           cp "$(pick '*.deb')" out-pc/RTrans-linux-x86_64.deb
+          VERSION="$(python3 -c "import json; print(json.load(open('package.json'))['version'])")"
+          python3 scripts/release_checksums.py --platform linux \
+            --version "$VERSION" --commit "${{ github.sha }}" \
+            --out-dir out-pc out-pc/RTrans-linux-x86_64.AppImage out-pc/RTrans-linux-x86_64.deb
           ls -lh out-pc
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --prerelease --target "${{ github.ref_name }}" \
+          NOTES="Bản build tự động: version $VERSION, commit ${{ github.sha }}. Chưa ký số thương mại (APK ký debug). Kiểm tra file tải về bằng SHA256SUMS-linux.txt; chi tiết từng nền tảng ở BUILD-INFO-<platform>.txt (asset của mỗi nền tảng có thể thuộc commit khác nhau trong release preview)."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" || true
+          else
+            gh release create "$TAG" $PRERELEASE --target "${{ github.sha }}" \
               --title "$TITLE" --notes "$NOTES" || true
           fi
           gh release upload "$TAG" out-pc/* --clobber
-          echo "Đã đăng bản Linux lên release $TAG."
+          echo "Đã đăng bản Linux lên release $TAG. (version $VERSION, commit ${{ github.sha }})"

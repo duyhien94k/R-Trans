@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 // Trong app thật, pack mẫu được Rust cài vào thư mục dữ liệu lần đầu mở.
 import sampleRaw from "../data/sample-multilingual.jsonl?raw";
 import { matchesLanguage, type LanguageCode } from "./languages";
+import { effectiveProvider, isOfflineOnly } from "./privacy";
 import {
   defaultWebManifestUrl,
   deleteWebPack,
@@ -390,12 +391,14 @@ async function previewTranslate(
   target: string,
 ): Promise<TranslateResult> {
   const sourceLang = source === "auto" ? detectLanguage(text) : source;
-  const config = lsGet<TranslateConfig>("td-translate-config", {
-    provider: "google",
+  const stored = lsGet<TranslateConfig>("td-translate-config", {
+    provider: "auto",
     baseUrl: "https://api.openai.com/v1",
     model: "gpt-4o-mini",
     hasApiKey: false,
   });
+  // Khóa Chỉ offline thắng mọi cấu hình nhà cung cấp.
+  const config = { ...stored, provider: effectiveProvider(stored.provider, isOfflineOnly()) };
   // Offline: khớp đúng mục mẫu theo chiều ngôn ngữ.
   if (config.provider === "auto" || config.provider === "offline") {
     const pair =
@@ -482,7 +485,7 @@ export const translateApi = {
   async getConfig(): Promise<TranslateConfig> {
     if (!isTauri)
       return lsGet("td-translate-config", {
-        provider: "google",
+        provider: "auto",
         baseUrl: "https://api.openai.com/v1",
         model: "gpt-4o-mini",
         hasApiKey: false,
@@ -512,6 +515,8 @@ export const translateApi = {
     return invoke("translate_text", { text, source, target });
   },
   async testConnection(): Promise<string> {
+    if (isOfflineOnly())
+      throw new Error("Đang bật Chỉ offline nên không kiểm tra kết nối dịch online. Tắt Chỉ offline trong Cài đặt nếu muốn kiểm tra.");
     if (!isTauri) {
       const r = await previewTranslate("hello", "en-US", "vi");
       return `Kết nối OK — dịch thử "hello" → "${r.translated}"`;

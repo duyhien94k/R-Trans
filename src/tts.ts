@@ -10,6 +10,11 @@
 // kiểm tra engine có Voice thật cho ngôn ngữ yêu cầu không; thiếu thì trả
 // mã "MISSING_VOICE" để lớp này đọc online thay thế.
 // PC/trình duyệt/PWA: speechSynthesis, chỉ dùng khi có voice đúng ngôn ngữ.
+//
+// Khóa Chỉ offline (privacy.ts): không bao giờ đọc online; thiếu giọng
+// offline/hệ thống thì báo rõ thay vì gửi văn bản lên Google TTS.
+
+import { isOfflineOnly } from "./privacy";
 
 interface AndroidTtsBridge {
   /** "" nếu đọc được, "MISSING_VOICE" nếu máy thiếu giọng, còn lại là lỗi. */
@@ -67,6 +72,13 @@ function speakOnline(
   locale: string,
   onError?: (message: string) => void,
 ): void {
+  if (isOfflineOnly()) {
+    onError?.(
+      `Đang bật Chỉ offline và máy chưa có giọng ${langName(locale)} offline/hệ thống nên không đọc được. ` +
+        "Hãy cài gói giọng offline trong Cá nhân/Cài đặt, hoặc tắt Chỉ offline để đọc online.",
+    );
+    return;
+  }
   stopOnline();
   const token = onlineToken;
   const tl = locale.slice(0, 2).toLowerCase();

@@ -1,0 +1,108 @@
+name: CI
+
+# Kiểm tra tự động cho pull request và push lên main/test.
+# Không đăng release; các workflow build từng nền tảng vẫn chạy riêng.
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main, test]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend + Python
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Lint + typecheck + test frontend
+        run: npm run check
+      - name: Build frontend (PWA)
+        env:
+          VITE_GIT_SHA: ${{ github.sha }}
+        run: npm run build
+      - name: Test script Python
+        run: python3 -m unittest discover -s tests -p "test_*.py"
+      - name: Kiểm tra chất lượng dữ liệu mẫu
+        run: python3 scripts/check_data_quality.py data/sample-multilingual.jsonl --strict
+
+  rust-linux:
+    name: Rust test (Linux)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Cài thư viện hệ thống (Linux)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev libdbus-1-dev
+      - run: npm ci
+      - name: Build frontend (Tauri cần dist/ khi biên dịch)
+        run: npm run build
+      - name: Cargo test
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+  rust-windows:
+    name: Rust compile test (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Build frontend (Tauri cần dist/ khi biên dịch)
+        run: npm run build
+      # Biên dịch cả code test (bắt lỗi cfg Windows/keyring) nhưng không chạy
+      # test cần kho khóa/màn hình thật trên runner.
+      - name: Cargo test --no-run
+        run: cargo test --manifest-path src-tauri/Cargo.toml --no-run
+
+  rust-macos:
+    name: Rust compile test (macOS)
+    # Tạm dùng runner Intel vì GitHub đang thiếu máy macOS arm64 (job bị hủy khi chờ runner);
+    # đổi lại macos-latest khi hàng đợi arm64 ổn định.
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Build frontend (Tauri cần dist/ khi biên dịch)
+        run: npm run build
+      - name: Cargo test --no-run
+        run: cargo test --manifest-path src-tauri/Cargo.toml --no-run

@@ -20,6 +20,29 @@ use std::path::{Path, PathBuf};
 /// App vẫn đọc pack v1/v2 cũ.
 pub const SCHEMA_VERSION: i64 = 3;
 const MAX_DOWNLOAD_BYTES: u64 = 500 * 1024 * 1024;
+/// Giới hạn chống zip bomb / file độc hại khi import pack:
+/// zip pack hợp lệ chỉ có pack.db + manifest.json ở gốc.
+const MAX_ZIP_ENTRIES: usize = 16;
+const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
+const MAX_DECOMPRESSED_BYTES: u64 = MAX_DOWNLOAD_BYTES + MAX_MANIFEST_BYTES;
+
+fn is_sha256_hex(value: &str) -> bool {
+    value.len() == 64 && value.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// Đọc tối đa `limit + 1` byte để phát hiện dữ liệu giải nén vượt giới hạn
+/// kể cả khi header zip khai báo sai kích thước.
+fn read_limited<R: Read>(reader: &mut R, limit: u64) -> Result<Vec<u8>, String> {
+    let mut buf = Vec::new();
+    reader
+        .take(limit + 1)
+        .read_to_end(&mut buf)
+        .map_err(|e| e.to_string())?;
+    if buf.len() as u64 > limit {
+        return Err(format!("Dữ liệu giải nén vượt giới hạn {limit} byte"));
+    }
+    Ok(buf)
+}
 
 pub const PACK_SCHEMA: &str = "
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -228,14 +251,29 @@ pub fn install_pack_db(data_dir: &Path, source_db: &Path) -> Result<PackInfo, St
 }
 
 /// Giải nén zip pack vào thư mục tạm. Chỉ chấp nhận đúng `pack.db` và
-/// `manifest.json` ở gốc zip; mọi đường dẫn traversal (`../`, tuyệt đối)
-/// hoặc file lạ đều bị từ chối.
+/// `manifest.json` ở gốc zip; mọi đường dẫn traversal (`../`, tuyệt đối),
+/// file lạ, tên trùng, quá nhiều entry hoặc dữ liệu giải nén vượt giới hạn
+/// (zip bomb) đều bị từ chối trước khi cài.
 fn extract_pack_zip(zip_path: &Path, dest_dir: &Path) -> Result<PathBuf, String> {
+    // File zip tự nó cũng không được vượt giới hạn tải/import.
+    let zip_size = fs::metadata(zip_path).map(|m| m.len()).unwrap_or(0);
+    if zip_size > MAX_DOWNLOAD_BYTES {
+        return Err("File zip pack quá lớn (>500MB)".to_string());
+    }
     let file = fs::File::open(zip_path).map_err(|e| e.to_string())?;
     let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("File zip hỏng: {e}"))?;
+    if archive.len() > MAX_ZIP_ENTRIES {
+        return Err(format!(
+            "Zip pack có quá nhiều file ({} > {MAX_ZIP_ENTRIES})",
+            archive.len()
+        ));
+    }
     fs::create_dir_all(dest_dir).map_err(|e| e.to_string())?;
     let mut found_db: Option<PathBuf> = None;
     let mut manifest_sha: Option<String> = None;
+    let mut manifest_id: Option<String> = None;
+    let mut seen: Vec<String> = Vec::new();
+    let mut total_decompressed: u64 = 0;
 
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
@@ -259,19 +297,53 @@ fn extract_pack_zip(zip_path: &Path, dest_dir: &Path) -> Result<PathBuf, String>
                 entry.name()
             ));
         }
-        if entry.size() > MAX_DOWNLOAD_BYTES {
-            return Err("File trong zip quá lớn".to_string());
+        if seen.contains(&file_name) {
+            return Err(format!("Zip pack chứa file trùng tên: {file_name}"));
         }
-        let mut buf = Vec::new();
-        entry
-            .read_to_end(&mut buf)
-            .map_err(|e| e.to_string())?;
+        seen.push(file_name.clone());
+
+        let limit = if file_name == "manifest.json" {
+            MAX_MANIFEST_BYTES
+        } else {
+            MAX_DOWNLOAD_BYTES
+        };
+        if entry.size() > limit {
+            return Err(format!("File {file_name} trong zip quá lớn"));
+        }
+        let buf = read_limited(&mut entry, limit)?;
+        total_decompressed = total_decompressed.saturating_add(buf.len() as u64);
+        if total_decompressed > MAX_DECOMPRESSED_BYTES {
+            return Err("Tổng dữ liệu giải nén của zip pack vượt giới hạn".to_string());
+        }
         if file_name == "manifest.json" {
-            if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&buf) {
-                manifest_sha = v
-                    .get("sha256")
-                    .and_then(|s| s.as_str())
-                    .map(|s| s.to_lowercase());
+            let v: serde_json::Value = serde_json::from_slice(&buf)
+                .map_err(|_| "manifest.json trong zip không phải JSON hợp lệ".to_string())?;
+            let obj = v
+                .as_object()
+                .ok_or("manifest.json trong zip phải là một object JSON")?;
+            if let Some(sha) = obj.get("sha256") {
+                let sha = sha
+                    .as_str()
+                    .ok_or("manifest.json: sha256 phải là chuỗi")?
+                    .to_lowercase();
+                if !is_sha256_hex(&sha) {
+                    return Err("manifest.json: sha256 không đúng định dạng hex 64 ký tự".into());
+                }
+                manifest_sha = Some(sha);
+            }
+            if let Some(id) = obj.get("id") {
+                let id = id.as_str().ok_or("manifest.json: id phải là chuỗi")?;
+                if !valid_pack_id(id) {
+                    return Err(format!("manifest.json: id không hợp lệ: {id:?}"));
+                }
+                manifest_id = Some(id.to_string());
+            }
+            for field in ["name", "langPair", "version"] {
+                if let Some(value) = obj.get(field) {
+                    if !value.is_string() {
+                        return Err(format!("manifest.json: {field} phải là chuỗi"));
+                    }
+                }
             }
         } else {
             let out = dest_dir.join("pack.db");
@@ -287,6 +359,15 @@ fn extract_pack_zip(zip_path: &Path, dest_dir: &Path) -> Result<PathBuf, String>
             return Err("SHA-256 của pack.db không khớp manifest.json trong zip".to_string());
         }
     }
+    if let Some(expected_id) = manifest_id {
+        let info = validate_pack_db(&db)?;
+        if info.id != expected_id {
+            return Err(format!(
+                "manifest.json ghi id {expected_id:?} nhưng pack.db là {:?}",
+                info.id
+            ));
+        }
+    }
     Ok(db)
 }
 
@@ -294,6 +375,9 @@ fn extract_pack_zip(zip_path: &Path, dest_dir: &Path) -> Result<PathBuf, String>
 pub fn import_pack_file(data_dir: &Path, source: &Path) -> Result<PackInfo, String> {
     if !source.is_file() {
         return Err("File không tồn tại".to_string());
+    }
+    if fs::metadata(source).map(|m| m.len()).unwrap_or(0) > MAX_DOWNLOAD_BYTES {
+        return Err("File pack quá lớn (>500MB)".to_string());
     }
     let ext = source
         .extension()
@@ -359,11 +443,31 @@ pub async fn fetch_manifest(manifest_url: &str) -> Result<Vec<RemotePack>, Strin
         .json()
         .await
         .map_err(|e| format!("Manifest không đúng định dạng JSON: {e}"))?;
+    if manifest.packs.len() > 200 {
+        return Err("Manifest chứa quá nhiều pack".to_string());
+    }
+    let mut seen_ids: Vec<&str> = Vec::new();
     for pack in &manifest.packs {
         if !valid_pack_id(&pack.id) {
             return Err(format!("Manifest chứa pack_id không hợp lệ: {:?}", pack.id));
         }
+        if seen_ids.contains(&pack.id.as_str()) {
+            return Err(format!("Manifest chứa pack_id trùng: {:?}", pack.id));
+        }
+        seen_ids.push(pack.id.as_str());
         require_https(&pack.url)?;
+        if !is_sha256_hex(&pack.sha256) {
+            return Err(format!(
+                "Manifest: sha256 của pack {:?} không đúng định dạng hex 64 ký tự",
+                pack.id
+            ));
+        }
+        if pack.size_bytes > MAX_DOWNLOAD_BYTES {
+            return Err(format!("Manifest: pack {:?} khai báo quá lớn (>500MB)", pack.id));
+        }
+        if pack.entry_count < 0 {
+            return Err(format!("Manifest: entryCount của pack {:?} âm", pack.id));
+        }
     }
     Ok(manifest.packs)
 }
@@ -596,4 +700,187 @@ pub fn seed_sample_pack(data_dir: &Path, jsonl: &str) -> Result<(), String> {
     let result = install_pack_db(data_dir, &db_path).map(|_| ());
     let _ = fs::remove_dir_all(&tmp_dir);
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!(
+            "rtrans-packs-test-{}-{tag}-{n}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn make_pack_db(path: &Path, pack_id: &str, version: &str, schema: i64) {
+        let conn = Connection::open(path).unwrap();
+        conn.execute_batch(PACK_SCHEMA).unwrap();
+        for (k, v) in [
+            ("schema_version", schema.to_string()),
+            ("pack_id", pack_id.to_string()),
+            ("name", "Pack test".to_string()),
+            ("lang_pair", "en-US-vi".to_string()),
+            ("version", version.to_string()),
+        ] {
+            conn.execute(
+                "INSERT INTO meta(key, value) VALUES (?1, ?2)",
+                rusqlite::params![k, v],
+            )
+            .unwrap();
+        }
+        conn.execute(
+            "INSERT INTO entries(headword, headword_norm, meanings_json, lang_pair) \
+             VALUES ('hello', 'hello', '[\"xin chào\"]', 'en-US-vi')",
+            [],
+        )
+        .unwrap();
+    }
+
+    fn make_zip(path: &Path, files: &[(&str, &[u8])]) {
+        let file = fs::File::create(path).unwrap();
+        let mut writer = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        for (name, bytes) in files {
+            writer.start_file(*name, options).unwrap();
+            writer.write_all(bytes).unwrap();
+        }
+        writer.finish().unwrap();
+    }
+
+    #[test]
+    fn valid_pack_id_and_sha256() {
+        assert!(valid_pack_id("en-us-vi"));
+        assert!(!valid_pack_id("../evil"));
+        assert!(!valid_pack_id(""));
+        assert!(!valid_pack_id("EN-US"));
+        assert!(is_sha256_hex(&"a".repeat(64)));
+        assert!(!is_sha256_hex("abc"));
+        assert!(!is_sha256_hex(&"g".repeat(64)));
+    }
+
+    #[test]
+    fn read_limited_enforces_cap() {
+        let data = vec![0u8; 100];
+        assert!(read_limited(&mut &data[..], 100).is_ok());
+        assert!(read_limited(&mut &data[..], 99).is_err());
+    }
+
+    #[test]
+    fn install_valid_zip_pack() {
+        let dir = temp_dir("valid");
+        let db = dir.join("src.db");
+        make_pack_db(&db, "en-us-vi", "1.0.0", SCHEMA_VERSION);
+        let db_bytes = fs::read(&db).unwrap();
+        let manifest = serde_json::json!({
+            "id": "en-us-vi",
+            "sha256": sha256_hex(&db_bytes),
+        })
+        .to_string();
+        let zip_path = dir.join("pack.zip");
+        make_zip(
+            &zip_path,
+            &[("pack.db", &db_bytes), ("manifest.json", manifest.as_bytes())],
+        );
+        let data_dir = dir.join("data");
+        let info = import_pack_file(&data_dir, &zip_path).unwrap();
+        assert_eq!(info.id, "en-us-vi");
+        assert_eq!(info.entry_count, 1);
+        assert_eq!(list_installed(&data_dir).len(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn zip_traversal_and_unexpected_files_rejected() {
+        let dir = temp_dir("traversal");
+        for (tag, name) in [("dotdot", "../evil.txt"), ("abs", "/tmp/evil.txt"), ("extra", "evil.txt")] {
+            let zip_path = dir.join(format!("{tag}.zip"));
+            make_zip(&zip_path, &[(name, b"x"), ("pack.db", b"not sqlite")]);
+            let err = extract_pack_zip(&zip_path, &dir.join(tag)).unwrap_err();
+            assert!(
+                err.contains("không an toàn") || err.contains("chỉ được chứa"),
+                "{tag}: {err}"
+            );
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn zip_too_many_entries_rejected() {
+        let dir = temp_dir("many");
+        let zip_path = dir.join("many.zip");
+        let names: Vec<String> = (0..(MAX_ZIP_ENTRIES + 1)).map(|i| format!("f{i}.txt")).collect();
+        let files: Vec<(&str, &[u8])> = names.iter().map(|n| (n.as_str(), b"x".as_slice())).collect();
+        make_zip(&zip_path, &files);
+        let err = extract_pack_zip(&zip_path, &dir.join("out")).unwrap_err();
+        assert!(err.contains("quá nhiều file"), "{err}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn zip_sha_mismatch_and_bad_manifest_rejected() {
+        let dir = temp_dir("sha");
+        let db = dir.join("src.db");
+        make_pack_db(&db, "en-us-vi", "1.0.0", SCHEMA_VERSION);
+        let db_bytes = fs::read(&db).unwrap();
+
+        let wrong_sha = serde_json::json!({"id": "en-us-vi", "sha256": "0".repeat(64)}).to_string();
+        let zip_path = dir.join("wrong.zip");
+        make_zip(&zip_path, &[("pack.db", &db_bytes), ("manifest.json", wrong_sha.as_bytes())]);
+        assert!(extract_pack_zip(&zip_path, &dir.join("o1")).unwrap_err().contains("không khớp"));
+
+        let bad_sha = serde_json::json!({"id": "en-us-vi", "sha256": "xyz"}).to_string();
+        let zip_path = dir.join("bad.zip");
+        make_zip(&zip_path, &[("pack.db", &db_bytes), ("manifest.json", bad_sha.as_bytes())]);
+        assert!(extract_pack_zip(&zip_path, &dir.join("o2")).unwrap_err().contains("hex 64"));
+
+        let bad_id = serde_json::json!({"id": "../evil"}).to_string();
+        let zip_path = dir.join("badid.zip");
+        make_zip(&zip_path, &[("pack.db", &db_bytes), ("manifest.json", bad_id.as_bytes())]);
+        assert!(extract_pack_zip(&zip_path, &dir.join("o3")).unwrap_err().contains("id không hợp lệ"));
+
+        let not_json = b"not json";
+        let zip_path = dir.join("notjson.zip");
+        make_zip(&zip_path, &[("pack.db", &db_bytes), ("manifest.json", not_json)]);
+        assert!(extract_pack_zip(&zip_path, &dir.join("o4")).unwrap_err().contains("JSON"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unsupported_schema_rejected() {
+        let dir = temp_dir("schema");
+        let db = dir.join("future.db");
+        make_pack_db(&db, "en-us-vi", "9.0.0", SCHEMA_VERSION + 1);
+        let err = validate_pack_db(&db).unwrap_err();
+        assert!(err.contains("không hỗ trợ"), "{err}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn failed_install_preserves_existing_pack() {
+        let dir = temp_dir("preserve");
+        let data_dir = dir.join("data");
+        let good = dir.join("good.db");
+        make_pack_db(&good, "en-us-vi", "1.0.0", SCHEMA_VERSION);
+        install_pack_db(&data_dir, &good).unwrap();
+
+        // Pack hỏng (không phải SQLite) cùng id: cài phải lỗi, pack cũ còn nguyên.
+        let bad_zip = dir.join("bad.zip");
+        make_zip(&bad_zip, &[("pack.db", b"definitely not sqlite")]);
+        assert!(import_pack_file(&data_dir, &bad_zip).is_err());
+
+        let installed = list_installed(&data_dir);
+        assert_eq!(installed.len(), 1);
+        assert_eq!(installed[0].version, "1.0.0");
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

@@ -238,16 +238,41 @@ fn toggle_favorite(
     user::toggle_favorite(&conn, &pack_id, entry_id, &headword)
 }
 
+/// Khóa settings giao diện được phép đọc/ghi trực tiếp. Các khóa nhạy cảm
+/// (nhà cung cấp dịch, phím tắt PC...) chỉ ghi qua lệnh chuyên dụng đã
+/// kiểm tra giá trị, tránh giao diện ghi đè tùy tiện.
+const UI_SETTING_KEYS: [&str; 4] = ["theme", "manifest_url", "language", "offline_only"];
+
 #[tauri::command]
 fn get_setting(state: State<'_, AppState>, key: String) -> Result<Option<String>, String> {
+    if !UI_SETTING_KEYS.contains(&key.as_str()) {
+        return Err(format!("Khóa cài đặt không được phép: {key}"));
+    }
     let conn = state.user_db()?;
     Ok(user::get_setting(&conn, &key))
 }
 
 #[tauri::command]
 fn set_setting(state: State<'_, AppState>, key: String, value: String) -> Result<(), String> {
+    if !UI_SETTING_KEYS.contains(&key.as_str()) {
+        return Err(format!("Khóa cài đặt không được phép: {key}"));
+    }
+    if value.len() > 4096 {
+        return Err("Giá trị cài đặt quá dài".to_string());
+    }
     let conn = state.user_db()?;
     user::set_setting(&conn, &key, &value)
+}
+
+/// Khóa Chỉ offline ở phía lõi: khi bật, dịch online bị chặn bất kể
+/// nhà cung cấp đang chọn (giao diện đồng bộ cờ này qua set_setting).
+fn offline_only(state: &AppState) -> bool {
+    state
+        .user_db()
+        .ok()
+        .and_then(|conn| user::get_setting(&conn, "offline_only"))
+        .map(|v| v == "1")
+        .unwrap_or(false)
 }
 
 
@@ -304,13 +329,23 @@ async fn translate_text(
     target: String,
 ) -> Result<TranslateResult, String> {
     let config = load_translate_config(&state)?;
-    let api_key = translate::load_api_key(&state.data_dir);
+    // Chỉ offline: ép nhà cung cấp offline và không đọc khóa API.
+    let provider = if offline_only(&state) {
+        "offline"
+    } else {
+        config.provider.as_str()
+    };
+    let api_key = if provider == "openai" {
+        translate::load_api_key(&state.data_dir)
+    } else {
+        None
+    };
     translate::translate(
         &state.data_dir,
         &text,
         &source,
         &target,
-        &config.provider,
+        provider,
         &config,
         api_key.as_deref(),
     )
@@ -319,6 +354,12 @@ async fn translate_text(
 
 #[tauri::command]
 async fn test_translate_connection(state: State<'_, AppState>) -> Result<String, String> {
+    if offline_only(&state) {
+        return Err(
+            "Đang bật Chỉ offline nên không kiểm tra kết nối dịch online.              Tắt Chỉ offline trong Cài đặt nếu muốn kiểm tra."
+                .to_string(),
+        );
+    }
     let config = load_translate_config(&state)?;
     let api_key = translate::load_api_key(&state.data_dir);
     translate::test_connection(&config.provider, &config, api_key.as_deref()).await

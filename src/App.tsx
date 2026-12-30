@@ -41,7 +41,8 @@ import FlashcardTab from "./FlashcardTab";
 import QuickTranslate from "./QuickTranslate";
 import TranslateTab, { TranslateSettings } from "./TranslateTab";
 import WordDetail from "./WordDetail";
-import { hasPackUpdate } from "./version";
+import { BUILD_LABEL, GIT_SHA, hasPackUpdate } from "./version";
+import { isOfflineOnly, setOfflineOnly } from "./privacy";
 import {
   LANGUAGE_OPTIONS,
   isLanguageCode,
@@ -199,6 +200,8 @@ function MainApp() {
   }, []);
 
   useEffect(() => {
+    // Đồng bộ khóa Chỉ offline xuống lõi Rust (phòng khi dữ liệu hai nơi lệch nhau).
+    void setOfflineOnly(isOfflineOnly());
     refreshSideData().catch((e) => flash(String(e)));
     api.getSetting("theme").then((t) => {
       const mode: "auto" | "light" | "dark" =
@@ -747,6 +750,14 @@ function MainApp() {
       {packsSection}
       <VoicePacks flash={flash} />
       <TranslateSettings flash={flash} />
+      <section className={cardClass}>
+        <h3 className="font-bold">Về R-Trans</h3>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          Phiên bản {BUILD_LABEL}
+          {GIT_SHA ? ` (commit ${GIT_SHA})` : " (bản build local/dev)"}. Khi báo lỗi, hãy
+          kèm phiên bản này, nền tảng và gói dữ liệu đã cài.
+        </p>
+      </section>
     </div>
   );
 

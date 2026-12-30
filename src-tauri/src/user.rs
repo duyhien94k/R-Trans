@@ -313,3 +313,67 @@ pub fn delete_flashcard(conn: &Connection, id: i64) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_conn(tag: &str) -> (Connection, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!(
+            "rtrans-user-test-{}-{tag}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        (open_user_db(&dir).unwrap(), dir)
+    }
+
+    #[test]
+    fn flashcard_add_dedupes_and_review_schedule() {
+        let (conn, dir) = temp_conn("flashcard");
+        let id = add_flashcard(&conn, "hello", "xin chào", "", "en-US-vi", "").unwrap();
+        // Thêm trùng front+lang_pair: cập nhật, không nhân bản.
+        let id2 = add_flashcard(&conn, "hello", "chào bạn", "", "en-US-vi", "Hello!").unwrap();
+        assert_eq!(id, id2);
+        let cards = list_flashcards(&conn).unwrap();
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].back, "chào bạn");
+
+        // Nhớ: lên bậc 1, hạn ôn khoảng 1 ngày sau.
+        let before = now_secs();
+        review_flashcard(&conn, id, true).unwrap();
+        let card = &list_flashcards(&conn).unwrap()[0];
+        assert_eq!(card.level, 1);
+        assert!(card.due_at >= before + 86400 && card.due_at <= now_secs() + 86400);
+
+        // Quên: về bậc 0, ôn lại sau ~10 phút, lapses tăng.
+        review_flashcard(&conn, id, false).unwrap();
+        let card = &list_flashcards(&conn).unwrap()[0];
+        assert_eq!(card.level, 0);
+        assert_eq!(card.lapses, 1);
+        assert!(card.due_at <= now_secs() + 600);
+
+        delete_flashcard(&conn, id).unwrap();
+        assert!(list_flashcards(&conn).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn history_favorites_and_settings_roundtrip() {
+        let (conn, dir) = temp_conn("history");
+        record_history(&conn, "en-us-vi", 7, "hello").unwrap();
+        record_history(&conn, "en-us-vi", 7, "hello").unwrap();
+        assert_eq!(list_history(&conn, 50).unwrap().len(), 1);
+        clear_history(&conn).unwrap();
+        assert!(list_history(&conn, 50).unwrap().is_empty());
+
+        assert!(toggle_favorite(&conn, "en-us-vi", 7, "hello").unwrap());
+        assert!(is_favorite(&conn, "en-us-vi", 7));
+        assert!(!toggle_favorite(&conn, "en-us-vi", 7, "hello").unwrap());
+        assert!(!is_favorite(&conn, "en-us-vi", 7));
+
+        set_setting(&conn, "offline_only", "1").unwrap();
+        assert_eq!(get_setting(&conn, "offline_only").as_deref(), Some("1"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
