@@ -25,6 +25,13 @@ import {
   type WordbookItem,
 } from "./api";
 import { PHRASE_TOPICS } from "./phrasebook";
+import {
+  isOfflineOnly,
+  providerNotice,
+  setOfflineOnly,
+  setSaveTranslateHistory,
+  shouldSaveTranslateHistory,
+} from "./privacy";
 import { listenOnce, speechRecognitionAvailable } from "./speech";
 import { speakText } from "./tts";
 
@@ -129,6 +136,7 @@ export default function TranslateTab({
       try {
         const r = await translateApi.translate(text.slice(0, MAX_CHARS), src, tgt);
         setResult(r);
+        if (!shouldSaveTranslateHistory()) return;
         const item: TranslateHistoryItem = {
           input: text.trim(),
           translated: r.translated,
@@ -308,7 +316,7 @@ export default function TranslateTab({
           </button>
           <span className="text-xs text-slate-500 dark:text-slate-400">
             Chế độ:{" "}
-            {config?.provider === "offline"
+            {isOfflineOnly() || config?.provider === "offline"
               ? "Chỉ offline"
               : config?.provider === "google"
                 ? "Google (online)"
@@ -317,6 +325,9 @@ export default function TranslateTab({
                   : "Tự động (offline trước, thiếu thì Google)"}
           </span>
         </div>
+        <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+          {providerNotice(config?.provider ?? "auto", isOfflineOnly(), config?.model)}
+        </p>
 
         {result && (
           <div className="mt-3 rounded-xl bg-sky-50 p-3 dark:bg-slate-900">
@@ -482,6 +493,8 @@ export function TranslateSettings({ flash }: { flash: (msg: string) => void }) {
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [busy, setBusy] = useState(false);
+  const [offlineOnly, setOfflineOnlyState] = useState(isOfflineOnly());
+  const [saveHistory, setSaveHistoryState] = useState(shouldSaveTranslateHistory());
   const [desktop, setDesktop] = useState<DesktopSettings | null>(null);
   const [bubble, setBubble] = useState(false);
   const [wordbook, setWordbook] = useState<WordbookItem[]>([]);
@@ -589,10 +602,12 @@ export function TranslateSettings({ flash }: { flash: (msg: string) => void }) {
               autoComplete="off"
             />
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Khóa lưu ở file riêng trong thư mục dữ liệu app (quyền 0600 trên
-              Linux/macOS/Android), không nằm trong cài đặt thường và không hiển thị lại.
-              Chưa dùng kho khóa hệ điều hành — ai đọc được thư mục dữ liệu app thì đọc
-              được khóa. App không đóng gói sẵn khóa nào.
+              Trên Windows/macOS/Linux, khóa được lưu trong kho khóa của hệ điều hành
+              (Credential Manager / Keychain / Secret Service; Linux không có Secret
+              Service thì tạm lưu file quyền 0600). Trên Android, khóa nằm
+              trong thư mục dữ liệu riêng của app (sandbox, quyền 0600) vì chưa tích hợp
+              Android Keystore. Khóa không nằm trong cài đặt thường, không hiển thị lại
+              và app không đóng gói sẵn khóa nào.
             </p>
             {config?.hasApiKey && (
               <button
@@ -637,6 +652,67 @@ export function TranslateSettings({ flash }: { flash: (msg: string) => void }) {
             Kiểm tra kết nối
           </button>
         </div>
+      </section>
+
+      <section className={cardClass}>
+        <h3 className="font-bold">Quyền riêng tư &amp; offline</h3>
+        <label className="mt-3 flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={offlineOnly}
+            onChange={async (e) => {
+              const enabled = e.target.checked;
+              setOfflineOnlyState(enabled);
+              await setOfflineOnly(enabled);
+              flash(
+                enabled
+                  ? "Đã bật Chỉ offline: không dịch online, không đọc giọng online, không nhận diện giọng nói qua mạng."
+                  : "Đã tắt Chỉ offline: dịch/đọc online hoạt động theo nhà cung cấp đã chọn.",
+              );
+            }}
+          />
+          <span>
+            <span className="font-medium">Chỉ offline</span> — không gửi văn bản đi dịch
+            online (Google/MyMemory/API), không đọc TTS online và không dùng nhận diện
+            giọng nói của trình duyệt. Tải gói dữ liệu/giọng do bạn chủ động bấm vẫn
+            hoạt động.
+          </span>
+        </label>
+        <label className="mt-3 flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={saveHistory}
+            onChange={(e) => {
+              setSaveHistoryState(e.target.checked);
+              setSaveTranslateHistory(e.target.checked);
+              flash(
+                e.target.checked
+                  ? "Đã bật lưu lịch sử dịch trên máy này."
+                  : "Đã tắt lưu lịch sử dịch. Lịch sử cũ vẫn còn cho tới khi bạn xoá.",
+              );
+            }}
+          />
+          <span>
+            <span className="font-medium">Lưu lịch sử dịch</span> trên máy này (tối đa 30
+            mục gần nhất).
+          </span>
+        </label>
+        <button
+          className="mt-3 text-sm font-medium text-red-600"
+          onClick={() => {
+            localStorage.removeItem(HISTORY_KEY);
+            flash("Đã xoá toàn bộ lịch sử dịch trên máy này.");
+          }}
+        >
+          Xoá toàn bộ lịch sử dịch
+        </button>
+        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+          Tra từ điển, flashcard, lịch sử tra từ và yêu thích luôn lưu trên máy, không cần
+          tài khoản. Văn bản chỉ rời khỏi máy khi bạn dịch online, đọc giọng online, dùng
+          nhận diện giọng nói của trình duyệt, hoặc tải gói dữ liệu/giọng.
+        </p>
       </section>
 
       {desktop?.isDesktop && (

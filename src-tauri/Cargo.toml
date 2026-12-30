@@ -47,6 +47,15 @@ strip = true
 
 # P2/P3: tính năng PC (tray/phím tắt/clipboard) — không đưa vào bản mobile.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# Kho khóa hệ điều hành cho API key dịch: Windows Credential Manager,
+# macOS Keychain, Linux Secret Service. Android/iOS dùng file riêng trong
+# sandbox của app (xem translate.rs) vì keyring chưa hỗ trợ Android.
+keyring = { version = "3", default-features = false, features = [
+  "apple-native",
+  "windows-native",
+  "linux-native-sync-persistent",
+  "crypto-rust",
+] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-clipboard-manager = "2"

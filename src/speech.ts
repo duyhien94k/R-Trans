@@ -1,5 +1,9 @@
 // Nhận diện giọng nói qua Web Speech API (trình duyệt/PWA, một số WebView).
 // Máy không hỗ trợ thì giao diện ẩn nút mic — không hiện nút chết.
+// Lưu ý riêng tư: nhiều trình duyệt gửi audio lên máy chủ của hãng để nhận
+// diện, nên khóa Chỉ offline sẽ chặn tính năng này.
+
+import { isOfflineOnly } from "./privacy";
 
 interface SpeechRecognitionLike {
   lang: string;
@@ -29,6 +33,13 @@ export function listenOnce(
   onError: (msg: string) => void,
   onEnd: () => void,
 ): void {
+  if (isOfflineOnly()) {
+    onError(
+      "Đang bật Chỉ offline: nhận diện giọng nói của trình duyệt thường gửi audio lên máy chủ nên đã bị chặn. Tắt Chỉ offline trong Cài đặt nếu muốn dùng micro.",
+    );
+    onEnd();
+    return;
+  }
   const Ctor = recognitionCtor();
   if (!Ctor) {
     onError("Máy/trình duyệt này chưa hỗ trợ nhận diện giọng nói.");

@@ -466,16 +466,23 @@ pub async fn test_connection(
 }
 
 // ---------- Lưu khóa API ----------
-// Khóa không nằm trong settings thường và không bao giờ trả về giao diện.
-// Lưu ở file riêng trong thư mục dữ liệu app, quyền 0600 trên Unix.
-// Giới hạn: chưa dùng kho khóa hệ điều hành (Keychain/Credential Manager/
-// Android Keystore) — ai đọc được thư mục dữ liệu app thì đọc được khóa.
+// Khóa không nằm trong settings thường và không bao giờ trả về giao diện,
+// không ghi vào log/thông báo lỗi.
+//
+// Desktop (Windows/macOS/Linux): lưu trong kho khóa hệ điều hành qua crate
+// `keyring` (Credential Manager / Keychain / Secret Service). Khóa cũ trong
+// file `translate-secret.json` được chuyển vào kho khóa ở lần đọc đầu tiên
+// rồi xoá file. Nếu kho khóa không khả dụng (vd Linux không có Secret
+// Service), tạm lưu file riêng quyền 0600 như trước để không khóa người
+// dùng ở ngoài — giao diện có ghi rõ điều này.
+// Android/iOS: file riêng trong thư mục dữ liệu sandbox của app, quyền
+// 0600. Chưa tích hợp Android Keystore (keyring chưa hỗ trợ Android).
 
 fn secret_path(data_dir: &Path) -> PathBuf {
     data_dir.join("translate-secret.json")
 }
 
-pub fn load_api_key(data_dir: &Path) -> Option<String> {
+fn read_secret_file(data_dir: &Path) -> Option<String> {
     let raw = std::fs::read_to_string(secret_path(data_dir)).ok()?;
     let value: Value = serde_json::from_str(&raw).ok()?;
     value
@@ -485,20 +492,108 @@ pub fn load_api_key(data_dir: &Path) -> Option<String> {
         .map(|k| k.to_string())
 }
 
-pub fn save_api_key(data_dir: &Path, key: &str) -> Result<(), String> {
+fn write_secret_file(data_dir: &Path, key: &str) -> Result<(), String> {
     let path = secret_path(data_dir);
-    if key.trim().is_empty() {
-        let _ = std::fs::remove_file(&path);
-        return Ok(());
-    }
-    let raw = json!({ "apiKey": key.trim() }).to_string();
-    std::fs::write(&path, raw).map_err(|e| e.to_string())?;
+    let raw = json!({ "apiKey": key }).to_string();
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
+        use std::io::Write;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        // Tạo file với quyền 0600 ngay từ đầu, không có khoảng hở
+        // ghi xong mới chmod. File cũ (nếu có) cũng bị siết quyền lại.
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&path)
+            .map_err(|e| e.to_string())?;
+        file.write_all(raw.as_bytes()).map_err(|e| e.to_string())?;
         let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
     }
+    #[cfg(not(unix))]
+    {
+        std::fs::write(&path, raw).map_err(|e| e.to_string())?;
+    }
     Ok(())
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn keyring_entry() -> Result<keyring::Entry, String> {
+    keyring::Entry::new("vn.local.tu-dien-offline", "translate-api-key")
+        .map_err(|e| format!("Không mở được kho khóa hệ điều hành: {e}"))
+}
+
+pub fn load_api_key(data_dir: &Path) -> Option<String> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        if let Ok(entry) = keyring_entry() {
+            match entry.get_password() {
+                Ok(key) if !key.is_empty() => {
+                    // Đã có trong kho khóa: dọn file cũ nếu còn sót.
+                    let _ = std::fs::remove_file(secret_path(data_dir));
+                    return Some(key);
+                }
+                Ok(_) => {}
+                Err(keyring::Error::NoEntry) => {
+                    // Chuyển khóa cũ từ file vào kho khóa, rồi xoá file.
+                    if let Some(legacy) = read_secret_file(data_dir) {
+                        if entry.set_password(&legacy).is_ok() {
+                            let _ = std::fs::remove_file(secret_path(data_dir));
+                        }
+                        return Some(legacy);
+                    }
+                    return None;
+                }
+                Err(_) => {
+                    // Kho khóa lỗi/không khả dụng: đọc file dự phòng nếu có.
+                    return read_secret_file(data_dir);
+                }
+            }
+        }
+    }
+    read_secret_file(data_dir)
+}
+
+// Trên desktop mọi nhánh trong khối cfg đều return; dòng cuối chỉ chạy
+// trên Android/iOS.
+#[allow(unreachable_code)]
+pub fn save_api_key(data_dir: &Path, key: &str) -> Result<(), String> {
+    let key = key.trim();
+    if key.is_empty() {
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            if let Ok(entry) = keyring_entry() {
+                match entry.delete_credential() {
+                    Ok(()) | Err(keyring::Error::NoEntry) => {}
+                    Err(e) => {
+                        return Err(format!("Không xoá được khóa trong kho khóa hệ điều hành: {e}"))
+                    }
+                }
+            }
+        }
+        let _ = std::fs::remove_file(secret_path(data_dir));
+        return Ok(());
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        match keyring_entry().and_then(|entry| {
+            entry
+                .set_password(key)
+                .map_err(|e| format!("Không lưu được khóa vào kho khóa hệ điều hành: {e}"))
+        }) {
+            Ok(()) => {
+                let _ = std::fs::remove_file(secret_path(data_dir));
+                return Ok(());
+            }
+            Err(_) => {
+                // Kho khóa không khả dụng (vd Linux thiếu Secret Service):
+                // lưu file quyền 0600 như bản cũ thay vì báo lỗi cứng.
+                return write_secret_file(data_dir, key);
+            }
+        }
+    }
+    write_secret_file(data_dir, key)
 }
 
 #[cfg(test)]
@@ -521,6 +616,29 @@ mod tests {
         let chunks = chunk_text(&text, 1500);
         assert!(chunks.len() > 1);
         assert_eq!(chunks.concat(), text);
+    }
+
+    #[test]
+    fn secret_file_roundtrip_and_permissions() {
+        let dir = std::env::temp_dir().join(format!(
+            "rtrans-secret-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        write_secret_file(&dir, "test-key-123").unwrap();
+        assert_eq!(read_secret_file(&dir).as_deref(), Some("test-key-123"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(secret_path(&dir))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

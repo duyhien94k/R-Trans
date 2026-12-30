@@ -15,6 +15,26 @@ use std::path::{Path, PathBuf};
 
 const BASE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models";
 
+/// Giới hạn chống file độc hại/zip bomb khi tải hoặc nhập gói giọng.
+/// Gói lớn nhất hiện tại (Supertonic ja+ko) ~129 MB nén; giới hạn giải nén
+/// đặt rộng rãi nhưng hữu hạn để file hỏng/độc không lấp đầy đĩa/RAM.
+const MAX_VOICE_DOWNLOAD_BYTES: u64 = 400 * 1024 * 1024;
+const MAX_VOICE_DECOMPRESSED_BYTES: u64 = 1024 * 1024 * 1024;
+const MAX_VOICE_ARCHIVE_ENTRIES: usize = 10_000;
+
+/// Đọc tối đa `limit + 1` byte để phát hiện vượt giới hạn.
+fn read_limited<R: Read>(reader: &mut R, limit: u64) -> Result<Vec<u8>, String> {
+    let mut buf = Vec::new();
+    reader
+        .take(limit + 1)
+        .read_to_end(&mut buf)
+        .map_err(|e| e.to_string())?;
+    if buf.len() as u64 > limit {
+        return Err(format!("Dữ liệu giải nén vượt giới hạn {limit} byte"));
+    }
+    Ok(buf)
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Engine {
     Vits,
@@ -231,8 +251,10 @@ fn install_engine_from_zip_bytes(data_dir: &Path, zip_bytes: &[u8]) -> Result<()
             let mut entry = zip
                 .by_name(name)
                 .map_err(|_| format!("Zip gói bộ máy thiếu file {name}."))?;
-            let mut bytes = Vec::new();
-            entry.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+            if entry.size() > MAX_VOICE_DOWNLOAD_BYTES {
+                return Err(format!("File {name} trong gói bộ máy quá lớn, không cài."));
+            }
+            let bytes = read_limited(&mut entry, MAX_VOICE_DOWNLOAD_BYTES)?;
             let sha = hex::encode(Sha256::digest(&bytes));
             if sha != *expected_sha {
                 return Err(format!(
@@ -291,6 +313,9 @@ where
         .map_err(|e| format!("Đọc dữ liệu gói bộ máy giọng lỗi: {e}"))?
     {
         downloaded += chunk.len() as u64;
+        if downloaded > MAX_VOICE_DOWNLOAD_BYTES {
+            return Err("Gói bộ máy giọng tải về quá lớn, huỷ cài đặt.".to_string());
+        }
         bytes.extend_from_slice(&chunk);
         if total > 0 {
             let pct = ((downloaded.saturating_mul(100)) / total).min(99) as u8;
@@ -416,6 +441,16 @@ where
         return Err(format!("Tải {file_name} lỗi HTTP {}", resp.status()));
     }
     let total = resp.content_length().unwrap_or(expected_size);
+    // File đúng SHA ghim phải đúng kích thước kỳ vọng; cho dư một khoảng nhỏ
+    // phòng metadata, vượt xa là nguồn đã đổi/hỏng -> dừng sớm, không ngốn RAM.
+    let cap = expected_size
+        .saturating_add(1024 * 1024)
+        .min(MAX_VOICE_DOWNLOAD_BYTES);
+    if total > cap {
+        return Err(format!(
+            "File {file_name} khai báo {total} byte, vượt kích thước kỳ vọng {expected_size}, không tải."
+        ));
+    }
     let mut bytes = Vec::new();
     let mut downloaded: u64 = 0;
     let mut last_pct: u8 = 0;
@@ -426,6 +461,11 @@ where
         .map_err(|e| format!("Đọc dữ liệu {file_name} lỗi: {e}"))?
     {
         downloaded += chunk.len() as u64;
+        if downloaded > cap {
+            return Err(format!(
+                "File {file_name} tải về vượt kích thước kỳ vọng, huỷ cài đặt."
+            ));
+        }
         bytes.extend_from_slice(&chunk);
         if total > 0 {
             let pct = ((downloaded.saturating_mul(100)) / total).min(99) as u8;
@@ -454,8 +494,24 @@ fn install_from_tmp(data_dir: &Path, def: &VoicePackDef, tmp: &Path) -> Result<(
     let file = fs::File::open(&archive_path).map_err(|e| e.to_string())?;
     let decoder = bzip2::read::BzDecoder::new(file);
     let mut archive = tar::Archive::new(decoder);
+    let mut entry_count: usize = 0;
+    let mut total_decompressed: u64 = 0;
     for entry in archive.entries().map_err(|e| e.to_string())? {
         let mut entry = entry.map_err(|e| e.to_string())?;
+        entry_count += 1;
+        if entry_count > MAX_VOICE_ARCHIVE_ENTRIES {
+            return Err("Archive gói giọng có quá nhiều file, không cài.".to_string());
+        }
+        total_decompressed = total_decompressed.saturating_add(entry.size());
+        if total_decompressed > MAX_VOICE_DECOMPRESSED_BYTES {
+            return Err("Archive gói giọng giải nén vượt giới hạn dung lượng, không cài.".into());
+        }
+        // Không giải nén symlink/hardlink: tránh ghi ra ngoài thư mục tạm
+        // qua liên kết trỏ đi nơi khác.
+        let kind = entry.header().entry_type();
+        if kind.is_symlink() || kind.is_hard_link() {
+            return Err("Archive gói giọng chứa symlink/hardlink, không cài.".to_string());
+        }
         let path = entry.path().map_err(|e| e.to_string())?.into_owned();
         if path
             .components()
@@ -597,10 +653,9 @@ pub fn import_voice_pack_zip(data_dir: &Path, zip_path: &Path) -> Result<VoicePa
     // Nhận diện gói: ưu tiên voice-pack.json, thiếu thì theo tên archive.
     let mut def: Option<&'static VoicePackDef> = None;
     if let Ok(mut entry) = zip.by_name("voice-pack.json") {
-        let mut text = String::new();
-        entry
-            .read_to_string(&mut text)
-            .map_err(|e| e.to_string())?;
+        let bytes = read_limited(&mut entry, 1024 * 1024)?;
+        let text = String::from_utf8(bytes)
+            .map_err(|_| "voice-pack.json trong zip không phải UTF-8.".to_string())?;
         let meta: serde_json::Value =
             serde_json::from_str(&text).map_err(|_| "voice-pack.json trong zip bị hỏng.")?;
         if let Some(id) = meta.get("id").and_then(|v| v.as_str()) {
@@ -631,10 +686,10 @@ pub fn import_voice_pack_zip(data_dir: &Path, zip_path: &Path) -> Result<VoicePa
             let mut entry = zip
                 .by_name(name)
                 .map_err(|_| format!("Zip thiếu file {name} của gói {}.", def.name))?;
-            let mut bytes = Vec::new();
-            entry
-                .read_to_end(&mut bytes)
-                .map_err(|e| e.to_string())?;
+            if entry.size() > MAX_VOICE_DOWNLOAD_BYTES {
+                return Err(format!("File {name} trong zip quá lớn, không cài."));
+            }
+            let bytes = read_limited(&mut entry, MAX_VOICE_DOWNLOAD_BYTES)?;
             let sha = hex::encode(Sha256::digest(&bytes));
             if sha != expected_sha {
                 return Err(format!(
