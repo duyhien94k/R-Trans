@@ -21,6 +21,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def ensure_utf8_stdio() -> None:
+    """Ép stdout/stderr sang UTF-8, tránh UnicodeEncodeError trên Windows
+    (console mặc định cp1252) khi log chứa tiếng Việt."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
+
 def build_version(base_version: str, run_number: int) -> str:
     parts = base_version.lstrip("v").split(".")
     major = parts[0] if parts and parts[0].isdigit() else "0"
@@ -29,6 +42,7 @@ def build_version(base_version: str, run_number: int) -> str:
 
 
 def main() -> None:
+    ensure_utf8_stdio()
     run_number = int(sys.argv[1])
     package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
     version = build_version(str(package.get("version", "0.9.0")), run_number)
