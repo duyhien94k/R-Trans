@@ -87,7 +87,7 @@ jobs:
           pick() { find src-tauri/target -path '*bundle*' -name "$1" -type f -print -quit; }
           cp "$(pick '*.AppImage')" out-pc/RTrans-linux-x86_64.AppImage
           cp "$(pick '*.deb')" out-pc/RTrans-linux-x86_64.deb
-          VERSION="$(python3 -c "import json; print(json.load(open('package.json'))['version'])")"
+          VERSION="$(python3 -c "import json; print(json.load(open('package.json', encoding='utf-8'))['version'])")"
           python3 scripts/release_checksums.py --platform linux \
             --version "$VERSION" --commit "${{ github.sha }}" \
             --out-dir out-pc out-pc/RTrans-linux-x86_64.AppImage out-pc/RTrans-linux-x86_64.deb

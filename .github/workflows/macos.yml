@@ -84,7 +84,7 @@ jobs:
           mkdir -p out-pc
           pick() { find src-tauri/target -path '*bundle*' -name "$1" -type f -print -quit; }
           cp "$(pick '*.dmg')" out-pc/RTrans-macos-universal.dmg
-          VERSION="$(python3 -c "import json; print(json.load(open('package.json'))['version'])")"
+          VERSION="$(python3 -c "import json; print(json.load(open('package.json', encoding='utf-8'))['version'])")"
           python3 scripts/release_checksums.py --platform macos \
             --version "$VERSION" --commit "${{ github.sha }}" \
             --out-dir out-pc out-pc/RTrans-macos-universal.dmg
