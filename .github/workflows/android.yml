@@ -122,25 +122,36 @@ jobs:
           path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
       - name: Đăng APK lên release preview / test-preview (tải công khai)
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/test'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/test' || startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
           TAG="preview"
           TITLE="R-Trans preview (APK + PC)"
-          NOTES="Bản preview build tự động từ nhánh main: APK Android, Windows, Linux, macOS. Chưa ký số thương mại."
+          PRERELEASE="--prerelease"
           if [ "${{ github.ref }}" = "refs/heads/test" ]; then
             TAG="test-preview"
             TITLE="R-Trans test-preview (nhánh test)"
-            NOTES="Bản thử nghiệm build tự động từ nhánh test — không ảnh hưởng nhánh main."
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+            TITLE="R-Trans ${{ github.ref_name }}"
+            case "$TAG" in *-*) PRERELEASE="--prerelease" ;; *) PRERELEASE="" ;; esac
           fi
           APK="$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -print -quit)"
           echo "APK: $APK -> release $TAG"
           cp "$APK" RTrans-preview.apk
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --prerelease --target "${{ github.ref_name }}" \
+          VERSION="$(python3 -c "import json; print(json.load(open('package.json'))['version'])")"
+          python3 scripts/release_checksums.py --platform android \
+            --version "$VERSION" --commit "${{ github.sha }}" \
+            --out-dir . RTrans-preview.apk
+          ls -lh .
+          NOTES="Bản build tự động: version $VERSION, commit ${{ github.sha }}. Chưa ký số thương mại (APK ký debug). Kiểm tra file tải về bằng SHA256SUMS-android.txt; chi tiết từng nền tảng ở BUILD-INFO-<platform>.txt (asset của mỗi nền tảng có thể thuộc commit khác nhau trong release preview)."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" || true
+          else
+            gh release create "$TAG" $PRERELEASE --target "${{ github.sha }}" \
               --title "$TITLE" --notes "$NOTES" || true
           fi
-          gh release upload "$TAG" RTrans-preview.apk --clobber
-          echo "Đã đăng: https://github.com/duyhien94k/R-Trans/releases/download/$TAG/RTrans-preview.apk"
+          gh release upload "$TAG" RTrans-preview.apk SHA256SUMS-android.txt BUILD-INFO-android.txt --clobber
+          echo "Đã đăng: https://github.com/duyhien94k/R-Trans/releases/download/$TAG/RTrans-preview.apk (version $VERSION, commit ${{ github.sha }})"
