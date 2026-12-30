@@ -87,7 +87,9 @@ jobs:
 
   rust-macos:
     name: Rust compile test (macOS)
-    runs-on: macos-latest
+    # Tạm dùng runner Intel vì GitHub đang thiếu máy macOS arm64 (job bị hủy khi chờ runner);
+    # đổi lại macos-latest khi hàng đợi arm64 ổn định.
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
