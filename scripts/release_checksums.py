@@ -18,6 +18,23 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
+def ensure_utf8_stdio() -> None:
+    """Ép stdout/stderr sang UTF-8 để print tiếng Việt không vỡ trên Windows.
+
+    Console Windows mặc định cp1252: print() chứa ký tự ngoài cp1252
+    (vd "Đã ghi ... và ...") văng UnicodeEncodeError ở bước publish.
+    errors="replace" để không bao giờ crash chỉ vì log.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
+
 def sha256_of(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -27,6 +44,7 @@ def sha256_of(path: Path) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    ensure_utf8_stdio()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--platform", required=True, help="android/windows/linux/macos")
     parser.add_argument("--version", required=True)
